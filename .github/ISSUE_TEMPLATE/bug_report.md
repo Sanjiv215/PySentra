@@ -6,14 +6,13 @@ labels: 'bug'
 assignees: ''
 ---
 
+This issue is public. If the bug exposes a security vulnerability in PySentra, use the [private reporting instructions](../../SECURITY.md) instead.
+
 **Describe the bug**
 A clear and concise description of what the bug is.
 
-**To Reproduce**
-Steps to reproduce the behavior:
-1. Command run: `pysentra scan <url> ...`
-2. Arguments used: `...`
-3. See error or unexpected output
+**Steps to reproduce**
+Describe the behavior with a small example using synthetic input. If including a command, replace private URLs, local paths, and token values with placeholders. Paste only the relevant, redacted error lines instead of attaching a full scan report.
 
 **Expected behavior**
 A clear and concise description of what you expected to happen.
