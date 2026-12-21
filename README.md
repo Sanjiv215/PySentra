@@ -8,7 +8,9 @@ Local-first security scanner for web applications (DAST) and universal local cod
 
 ## Privacy
 
-pysentra makes no external network calls other than to the target you specify and OSV.dev for dependency vulnerability checks. No telemetry, no analytics, no data leaves your machine. All scan reports, logs, and artifacts are stored locally in the `pysentra-reports/` directory.
+Dependency vulnerability checks send the package name, ecosystem, and version to OSV.dev. They do not send manifest contents, local paths, or scan reports. Web scans also make requests to the target you specify. PySentra does not collect telemetry or analytics.
+
+Scan reports, logs, and artifacts are stored locally in `pysentra-reports/`. Reports can contain sensitive findings from your codebase, so review or redact them before sharing.
 
 ## Install
 
