@@ -756,6 +756,68 @@ def test_13_sql_error_signatures_avoid_benign_text_and_detect_real_errors() -> N
     assert any("SQL error" in f.title for f in input_checks.run(err_ctx))
 
 
+# ---------------------------------------------------------------------------
+# #14 Set-Cookie multiple headers & strict attribute parsing
+# ---------------------------------------------------------------------------
+
+def test_14_set_cookie_parses_multiple_headers_and_attributes_strictly() -> None:
+    from pysentra.scanner import auth_checks
+
+    class RawHeaders:
+        def __init__(self, cookies: list[str]) -> None:
+            self._cookies = cookies
+
+        def getlist(self, name: str) -> list[str]:
+            return self._cookies if name.lower() == "set-cookie" else []
+
+    class RawObj:
+        def __init__(self, cookies: list[str]) -> None:
+            self.headers = RawHeaders(cookies)
+
+    class StubCtx:
+        def __init__(self, resp: requests.Response) -> None:
+            self.target = "http://demo.local"
+            self.test_app = False
+            self.auth_token = None
+            self.second_auth_token = None
+            self.resp = resp
+
+        def request(self, method: str, url: str, module: str, **kwargs: Any) -> requests.Response:
+            if url.endswith("/"):
+                return self.resp
+            return _make_response("ok", 404)
+
+    # Cookie name/value containing attribute words must NOT satisfy security flags
+    sneaky = _make_response("<h1>ok</h1>", 200, {"Set-Cookie": "httponly_secure_samesite=123; Path=/"})
+    findings_sneaky = auth_checks.run(StubCtx(sneaky))
+    cookie_f = next(f for f in findings_sneaky if "Session cookie" in f.title)
+    for attr in ("HttpOnly", "Secure", "SameSite"):
+        assert attr in cookie_f.description
+    assert "=123" not in cookie_f.poc_response_snippet
+
+    # Multiple Set-Cookie headers: first hardened, second weak -> must still flag second
+    multi = _make_response("<h1>ok</h1>", 200, {})
+    multi.raw = RawObj([
+        "prefs=dark; HttpOnly; Secure; SameSite=Strict; Path=/",
+        "session=secretval99; Path=/; Expires=Wed, 21 Oct 2026 07:28:00 GMT",
+    ])
+    findings_multi = auth_checks.run(StubCtx(multi))
+    cookie_multi = next(f for f in findings_multi if "Session cookie" in f.title)
+    assert "secretval99" not in cookie_multi.poc_response_snippet
+    assert "session=[REDACTED]" in cookie_multi.poc_response_snippet
+    for attr in ("HttpOnly", "Secure", "SameSite"):
+        assert attr in cookie_multi.description
+
+    # Fully hardened cookie produces zero cookie findings
+    hardened = _make_response(
+        "<h1>ok</h1>",
+        200,
+        {"Set-Cookie": "session=abc123; HttpOnly; Secure; SameSite=Lax; Path=/"},
+    )
+    assert not any("Session cookie" in f.title for f in auth_checks.run(StubCtx(hardened)))
+
+
+
 
 
 
