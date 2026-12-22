@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-22
+
+### Security
+- **Secret Redaction**: Redacted secret values across local code evidence, cookies, `.env` snippets, JS bundles, API responses, JSON/HTML reports, and audit logs while preserving diagnostic metadata.
+- **Offline Dashboard**: Removed external Google Fonts and Chart.js CDN dependencies; added inline SVG doughnut chart, local system font stacks, and strict CSP/security response headers (`nosniff`, `DENY`, `no-referrer`, `no-store`).
+- **Proof-Gated IDOR Checks**: Required distinct controlled identity tokens, verified object ownership, and denied unauthenticated access before reporting IDOR; recorded skipped/inconclusive assessments in report metadata.
+- **Secret Placeholder Scoping**: Evaluated placeholder heuristics against captured secret values instead of unrelated line text; preserved high-confidence detectors including GCP API keys.
+- **Scope & Rate-Limit Enforcement**: Rejected target URLs with embedded credentials or empty hostnames, blocked cross-origin/protocol-relative requests and redirects, rejected `NaN`/`inf`/non-positive rate limits, and honored valid sub-0.1 req/s rates.
+- **Owner-Private Atomic Reports**: Created unique timestamp+random report directories with `0700` permissions and atomically wrote `report.json`/`report.html` with `0600` permissions.
+- **Manifest & Symlink Safety**: Applied `.gitignore` rules consistently to manifest discovery and skipped symlinks resolving outside the scanned root.
+
+### Fixed
+- **OSV Status & Offline Mode**: Distinguished `clean`, `vulnerable`, `offline`, `unavailable`, `invalid_response`, `incomplete`, `unsupported_manifest`, and `no_manifests` states; added `--offline` CLI flag and kept OSV payloads minimal.
+- **Dependency Resolution**: Resolved exact Python versions (extras, PEP 440 prereleases/local versions, `pyproject.toml`, `poetry.lock`, `uv.lock`, `Pipfile.lock`) without treating lower bounds as installed versions; parsed `package-lock.json` v1/v2/v3 with deduplication; parsed Go `require (...)` blocks and full version strings.
+- **False-Positive Reduction**: Improved admin-path detection (skipping login pages, soft-404s, SPA catch-alls), restricted reflected-input findings to unencoded HTML responses, tightened SQL error signatures with baseline comparison, parsed multiple `Set-Cookie` headers and attributes strictly, and inspected parsed JSON keys in API checks.
+- **CLI & Packaging**: Removed unimplemented `--headless-browser` flag and updated docs; rendered HTML `audit_log`, `dependency_status`, and `assessment_notes` as formatted JSON; guarded clipboard API usage in `dashboard.js`; synchronized fallback versions across package modules.
+
 ## [1.3.0] - 2026-09-11
 
 ### Security & Accuracy

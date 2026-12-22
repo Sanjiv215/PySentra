@@ -735,11 +735,13 @@ def _parse_go_mod(content: str, rel_p: str, add_dep: Callable[[str, str, str, st
 def parse_manifests(
     root_dir: Path,
     unresolved_out: Optional[List[str]] = None,
+    custom_ignored: Optional[Set[str]] = None,
 ) -> Tuple[List[Tuple[str, str, str, str]], bool]:
     """Detect and parse dependency manifests across Python, Node, Java, Go, Ruby, PHP."""
     dependencies: List[Tuple[str, str, str, str]] = []
     seen: Set[Tuple[str, str, str]] = set()
     unresolved: List[str] = []
+    ignored = custom_ignored if custom_ignored is not None else set()
     manifest_found = False
 
     def add_dep(name: str, version: str, ecosystem: str, rel_p: str) -> None:
@@ -751,7 +753,7 @@ def parse_manifests(
 
     # 1a. requirements*.txt
     for req_file in root_dir.glob("**/requirements*.txt"):
-        if should_skip_path(req_file, root_dir, set()):
+        if should_skip_path(req_file, root_dir, ignored):
             continue
         manifest_found = True
         rel_p = str(req_file.relative_to(root_dir))
@@ -763,7 +765,7 @@ def parse_manifests(
 
     # 1b. pyproject.toml
     for pyproject in root_dir.glob("**/pyproject.toml"):
-        if should_skip_path(pyproject, root_dir, set()):
+        if should_skip_path(pyproject, root_dir, ignored):
             continue
         manifest_found = True
         rel_p = str(pyproject.relative_to(root_dir))
@@ -775,7 +777,7 @@ def parse_manifests(
     # 1c. poetry.lock / uv.lock
     for lock_name in ("poetry.lock", "uv.lock"):
         for lock_file in root_dir.glob(f"**/{lock_name}"):
-            if should_skip_path(lock_file, root_dir, set()):
+            if should_skip_path(lock_file, root_dir, ignored):
                 continue
             manifest_found = True
             rel_p = str(lock_file.relative_to(root_dir))
@@ -786,7 +788,7 @@ def parse_manifests(
 
     # 1d. Pipfile.lock
     for pip_lock in root_dir.glob("**/Pipfile.lock"):
-        if should_skip_path(pip_lock, root_dir, set()):
+        if should_skip_path(pip_lock, root_dir, ignored):
             continue
         manifest_found = True
         rel_p = str(pip_lock.relative_to(root_dir))
@@ -808,7 +810,7 @@ def parse_manifests(
     # 2a. package-lock.json (v1, v2, v3)
     locked_npm_dirs: Set[Path] = set()
     for pkg_lock in root_dir.glob("**/package-lock.json"):
-        if should_skip_path(pkg_lock, root_dir, set()):
+        if should_skip_path(pkg_lock, root_dir, ignored):
             continue
         manifest_found = True
         locked_npm_dirs.add(pkg_lock.parent)
@@ -837,7 +839,7 @@ def parse_manifests(
 
     # 2b. package.json (exact pinned versions only; ranges marked unresolved if unlocked)
     for pkg_json in root_dir.glob("**/package.json"):
-        if should_skip_path(pkg_json, root_dir, set()):
+        if should_skip_path(pkg_json, root_dir, ignored):
             continue
         manifest_found = True
         rel_p = str(pkg_json.relative_to(root_dir))
@@ -856,7 +858,7 @@ def parse_manifests(
 
     # 3. go.mod
     for go_mod in root_dir.glob("**/go.mod"):
-        if should_skip_path(go_mod, root_dir, set()):
+        if should_skip_path(go_mod, root_dir, ignored):
             continue
         manifest_found = True
         rel_p = str(go_mod.relative_to(root_dir))
@@ -867,7 +869,7 @@ def parse_manifests(
 
     # 4. Gemfile.lock
     for gem_lock in root_dir.glob("**/Gemfile.lock"):
-        if should_skip_path(gem_lock, root_dir, set()):
+        if should_skip_path(gem_lock, root_dir, ignored):
             continue
         manifest_found = True
         try:
@@ -881,7 +883,7 @@ def parse_manifests(
 
     # 5. composer.json
     for comp_json in root_dir.glob("**/composer.json"):
-        if should_skip_path(comp_json, root_dir, set()):
+        if should_skip_path(comp_json, root_dir, ignored):
             continue
         manifest_found = True
         try:
@@ -925,6 +927,11 @@ def run_local_scan(
         for p in root.rglob("*"):
             if p.is_dir():
                 continue
+            if p.is_symlink():
+                try:
+                    p.resolve().relative_to(base_dir)
+                except ValueError:
+                    continue
             if should_skip_path(p, base_dir, custom_ignored):
                 continue
             files_to_scan.append(p)
@@ -981,7 +988,9 @@ def run_local_scan(
         p.name for p in files_to_scan if p.name in UNSUPPORTED_MANIFEST_NAMES
     })
     unresolved: List[str] = []
-    dependencies, manifest_found = parse_manifests(base_dir, unresolved_out=unresolved)
+    dependencies, manifest_found = parse_manifests(
+        base_dir, unresolved_out=unresolved, custom_ignored=custom_ignored
+    )
     dep_status: Dict[str, Any] = {
         "status": "no_manifests",
         "checked": 0,

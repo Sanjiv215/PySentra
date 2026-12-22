@@ -87,6 +87,12 @@
               <span class="detail-label">Active Engine Modules</span>
               <span class="detail-val mono">{% if report.active_modules %}{{ report.active_modules | join(', ') }}{% else %}auth, authz, input, api, client, tls, storage{% endif %}</span>
             </div>
+            {% if report.dependency_status %}
+            <div class="detail-row">
+              <span class="detail-label">Dependency Check Status</span>
+              <span class="detail-val mono">{{ report.dependency_status.status }} (checked: {{ report.dependency_status.checked }}, failed: {{ report.dependency_status.failed }}, unresolved: {{ report.dependency_status.unresolved }})</span>
+            </div>
+            {% endif %}
           </div>
         </div>
       </section>

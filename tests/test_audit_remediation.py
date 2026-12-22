@@ -947,6 +947,55 @@ def test_18_rate_limit_rejects_nan_inf_and_honors_sub_0_1() -> None:
             ScanContext("http://demo.local", rate_limit=bad_num)
 
 
+# ---------------------------------------------------------------------------
+# #19 Hardening: dashboard headers, HTML audit JSON, gitignore/symlinks, version sync
+# ---------------------------------------------------------------------------
+
+def test_19_dashboard_headers_report_rendering_manifest_gitignore_and_version(tmp_path: Path) -> None:
+    import pysentra
+    from pysentra.cli import __version__ as cli_version
+    from pysentra.dashboard.server import create_app
+
+    # 1. Version consistency
+    assert pysentra.__version__ == cli_version
+
+    # 2. Dashboard defensive headers
+    rep_dir = tmp_path / "rep"
+    write_report(
+        rep_dir,
+        str(tmp_path),
+        [],
+        [{"timestamp": "2026-12-22T00:00:00Z", "method": "STATIC_CODE_SCAN", "url": str(tmp_path), "module": "code"}],
+        assessment_notes=[{"check": "idor", "status": "skipped", "reason": "missing second token"}],
+        dependency_status={"status": "offline", "checked": 0, "failed": 0, "invalid_responses": 0, "unresolved": 0},
+    )
+    client = create_app(rep_dir).test_client()
+    resp = client.get("/")
+    assert resp.headers.get("X-Content-Type-Options") == "nosniff"
+    assert resp.headers.get("X-Frame-Options") == "DENY"
+    assert resp.headers.get("Cache-Control") == "no-store"
+    assert "default-src 'self'" in resp.headers.get("Content-Security-Policy", "")
+    assert "offline" in resp.get_data(as_text=True).lower()
+
+    # 3. HTML report renders valid JSON audit log + dependency_status + assessment_notes
+    html_report = (rep_dir / "report.html").read_text(encoding="utf-8")
+    assert '"STATIC_CODE_SCAN"' in html_report
+    assert "offline" in html_report.lower()
+    assert "missing second token" in html_report
+
+    # 4. parse_manifests honors .gitignore patterns
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    (proj / ".gitignore").write_text("ignored_dir/\n", encoding="utf-8")
+    ign = proj / "ignored_dir"
+    ign.mkdir()
+    (ign / "requirements.txt").write_text("flask==0.12.2\n", encoding="utf-8")
+    deps, found = code_checks.parse_manifests(proj, custom_ignored=code_checks.parse_gitignore(proj))
+    assert not deps
+    assert found is False
+
+
+
 
 
 

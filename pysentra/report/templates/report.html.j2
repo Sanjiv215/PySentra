@@ -208,6 +208,9 @@
       {% if active_modules %}
       <div class="meta-item"><b>Active Engine Modules</b> {{ active_modules | join(', ') }}</div>
       {% endif %}
+      {% if dependency_status %}
+      <div class="meta-item"><b>Dependency Check Status</b> {{ dependency_status.status }} (checked: {{ dependency_status.checked }}, failed: {{ dependency_status.failed }}, unresolved: {{ dependency_status.unresolved }})</div>
+      {% endif %}
     </div>
   </header>
 
@@ -266,10 +269,17 @@
     {% endfor %}
   </section>
 
+  {% if assessment_notes %}
+  <section>
+    <h2>Assessment Notes &amp; Incomplete Checks</h2>
+    <pre style="max-height:240px;">{{ assessment_notes | tojson(indent=2) }}</pre>
+  </section>
+  {% endif %}
+
   {% if audit_log %}
   <section>
-    <h2>Audit & Telemetry Log</h2>
-    <pre style="max-height:300px;">{{ audit_log }}</pre>
+    <h2>Audit &amp; Telemetry Log</h2>
+    <pre style="max-height:300px;">{{ audit_log | tojson(indent=2) }}</pre>
   </section>
   {% endif %}
 </body>
