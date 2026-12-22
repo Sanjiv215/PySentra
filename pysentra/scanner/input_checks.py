@@ -14,7 +14,12 @@ def run(ctx: ContextProtocol) -> List[Finding]:
     probe = "pysentra<xss_probe>"
     r = get(ctx, "/search?q=" + quote(probe), "input")
     r_text = getattr(r, "text", "")
-    if r.status_code == 200 and probe in r_text:
+    r_headers = getattr(r, "headers", {})
+    content_type = str(r_headers.get("Content-Type", "")).split(";", 1)[0].strip().lower()
+    is_html_response = content_type in ("text/html", "application/xhtml+xml") or (
+        not content_type and any(tag in r_text.lower() for tag in ("<html", "<body", "<p", "<div", "<h1"))
+    )
+    if r.status_code == 200 and is_html_response and probe in r_text:
         out.append(
             finding(
                 "Input Validation & Data Handling",

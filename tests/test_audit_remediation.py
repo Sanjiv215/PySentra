@@ -679,6 +679,48 @@ def test_11_admin_path_ignores_login_soft404_and_spa_fallback() -> None:
     assert any("admin path" in f.title.lower() for f in authz_checks.run(real_ctx))
 
 
+# ---------------------------------------------------------------------------
+# #12 JSON vs HTML reflection false positives
+# ---------------------------------------------------------------------------
+
+def test_12_reflection_ignores_json_plain_and_escaped_responses() -> None:
+    from pysentra.scanner import input_checks
+
+    probe = "pysentra<xss_probe>"
+
+    class StubCtx:
+        def __init__(self, search_resp: requests.Response) -> None:
+            self.target = "http://demo.local"
+            self.test_app = False
+            self.auth_token = None
+            self.second_auth_token = None
+            self.search_resp = search_resp
+
+        def request(self, method: str, url: str, module: str, **kwargs: Any) -> requests.Response:
+            if "/search" in url:
+                return self.search_resp
+            return _make_response("[]", 200, {"Content-Type": "application/json"})
+
+    # JSON response echoing probe string is NOT HTML XSS
+    json_ctx = StubCtx(_make_response(json.dumps({"q": probe}), 200, {"Content-Type": "application/json"}))
+    assert not any("Reflected input" in f.title for f in input_checks.run(json_ctx))
+
+    # Plain text response is NOT HTML XSS
+    plain_ctx = StubCtx(_make_response(f"q={probe}", 200, {"Content-Type": "text/plain; charset=utf-8"}))
+    assert not any("Reflected input" in f.title for f in input_checks.run(plain_ctx))
+
+    # Properly HTML-escaped response is NOT XSS
+    esc_ctx = StubCtx(
+        _make_response("<p>pysentra&lt;xss_probe&gt;</p>", 200, {"Content-Type": "text/html; charset=utf-8"})
+    )
+    assert not any("Reflected input" in f.title for f in input_checks.run(esc_ctx))
+
+    # Unencoded HTML reflection IS flagged
+    html_ctx = StubCtx(_make_response(f"<p>Results: {probe}</p>", 200, {"Content-Type": "text/html; charset=utf-8"}))
+    assert any("Reflected input" in f.title for f in input_checks.run(html_ctx))
+
+
+
 
 
 
