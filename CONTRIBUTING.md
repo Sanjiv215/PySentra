@@ -75,5 +75,5 @@ Add your change under the appropriate subsection in `CHANGELOG.md`:
 ## Security & Ethics Requirements
 
 - **Non-Destructive Only**: Never add checks that modify production state, brute-force credentials, or execute denial-of-service payloads.
-- **Privacy**: No telemetry, analytics, or external calls outside the user-specified target.
+- **Privacy**: No telemetry or analytics. Web checks must remain within the authorized target. The existing OSV.dev dependency lookup is a disclosed exception that sends package names, ecosystems, and versions (see [Privacy](README.md#privacy)). Do not add new external data transfers without explicit review and user-facing disclosure.
 - **Bound Defaults**: All servers/listeners must default to local loopback (`127.0.0.1`).
