@@ -4,6 +4,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+from urllib.parse import urlsplit
 
 import requests
 
@@ -45,6 +46,14 @@ class FailedResponse:
         self.text = message
 
 
+def _url_origin(url: str) -> Tuple[str, str, int]:
+    parsed = urlsplit(url)
+    scheme = parsed.scheme.lower()
+    host = (parsed.hostname or "").lower()
+    port = parsed.port if parsed.port is not None else (443 if scheme == "https" else 80)
+    return scheme, host, port
+
+
 class ScanContext:
     """Execution context holding configuration, rate limits, sessions, and audit logger."""
 
@@ -73,14 +82,17 @@ class ScanContext:
         self.session.headers.update({"User-Agent": ua})
 
     def request(self, method: str, url: str, module: str, **kwargs: Any) -> Any:
-        """Issue a rate-limited and logged HTTP request."""
+        """Issue a scope-restricted, rate-limited, and logged HTTP request."""
+        if _url_origin(url) != _url_origin(self.target):
+            raise ValueError(f"Out-of-scope request blocked for URL outside target origin: {self.target}")
+        kwargs["allow_redirects"] = False
         wait = self.interval - (time.monotonic() - self.last)
         if wait > 0:
             time.sleep(wait)
         self.audit.log(method, url, module)
         self.last = time.monotonic()
         try:
-            return self.session.request(method, url, timeout=8, allow_redirects=False, **kwargs)
+            return self.session.request(method, url, timeout=8, **kwargs)
         except requests.RequestException as e:
             return FailedResponse(str(e))
 

@@ -60,5 +60,7 @@ def finding(
 
 def get(ctx: ContextProtocol, path: str, module: str, **kwargs: Any) -> Any:
     """Convenience helper to issue an audited GET request against ctx.target."""
+    if path.startswith("//"):
+        raise ValueError(f"Out-of-scope protocol-relative path blocked: {path}")
     full_url = urljoin(ctx.target + "/", path.lstrip("/"))
     return ctx.request("GET", full_url, module, **kwargs)

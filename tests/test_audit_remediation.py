@@ -309,4 +309,50 @@ def test_04_placeholder_heuristic_does_not_suppress_real_secrets(tmp_path: Path)
         assert secret not in combined
 
 
+# ---------------------------------------------------------------------------
+# #5 Authorization confirmation, target scope restriction & redirect blocking
+# ---------------------------------------------------------------------------
+
+def test_05_scope_restriction_blocks_cross_origin_and_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
+    from pysentra.cli import main, validate_target
+    from pysentra.scanner.common import get
+    from pysentra.scanner.runner import ScanContext
+
+    # Reject URLs with embedded credentials or empty hostname
+    with pytest.raises(Exception):
+        validate_target("http://user:pass@demo.local/")
+    with pytest.raises(Exception):
+        validate_target("http://:8080/")
+
+    # Block non-authorized execution when stdin is denied/empty
+    monkeypatch.setattr("builtins.input", lambda _prompt: "n")
+    with pytest.raises(SystemExit) as exc:
+        main(["scan", "http://demo.local", "--no-open"])
+    assert exc.value.code != 0
+
+    # Block cross-origin requests and protocol-relative escapes
+    called = []
+
+    def fake_request(_self: Any, method: str, url: str, **kwargs: Any) -> requests.Response:
+        called.append((url, kwargs.get("allow_redirects")))
+        return _make_response("ok", 200)
+
+    monkeypatch.setattr(requests.Session, "request", fake_request)
+    ctx = ScanContext("http://demo.local:8000", rate_limit=1000.0)
+
+    with pytest.raises(ValueError, match="Out-of-scope"):
+        ctx.request("GET", "http://evil.local:8000/api", "api")
+    with pytest.raises(ValueError, match="Out-of-scope"):
+        ctx.request("GET", "https://demo.local:8000/api", "api")
+    with pytest.raises(ValueError, match="Out-of-scope"):
+        ctx.request("GET", "http://demo.local:9000/api", "api")
+    with pytest.raises(ValueError, match="Out-of-scope"):
+        get(ctx, "//evil.local/steal", "api")
+
+    # Even if caller passes allow_redirects=True, redirects stay disabled
+    ctx.request("GET", "http://demo.local:8000/ok", "api", allow_redirects=True)
+    assert called == [("http://demo.local:8000/ok", False)]
+
+
+
 
