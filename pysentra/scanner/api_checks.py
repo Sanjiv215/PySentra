@@ -2,6 +2,7 @@
 
 from typing import List
 
+from pysentra.redact import redact_api_body, redact_text
 from pysentra.report.models import Finding
 
 from .common import ContextProtocol, finding, get
@@ -23,7 +24,7 @@ def run(ctx: ContextProtocol) -> List[Finding]:
                     "/api/v1/users",
                     "High",
                     "GET /api/v1/users HTTP/1.1",
-                    r_text[:500],
+                    redact_api_body(r_text)[:500],
                     "Return an allowlisted response schema; never return password hashes.",
                 )
             )
@@ -39,7 +40,7 @@ def run(ctx: ContextProtocol) -> List[Finding]:
                     "/api/v1/users",
                     "Low",
                     "GET /api/v1/users HTTP/1.1",
-                    str(dict(r_headers)),
+                    redact_text(str(dict(r_headers))),
                     "Apply request throttling and expose accurate limit headers.",
                 )
             )

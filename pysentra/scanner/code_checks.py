@@ -8,6 +8,7 @@ from typing import Callable, List, Set, Tuple
 
 import requests
 
+from pysentra.redact import REDACTED, redact_text
 from pysentra.report.cvss import base_score
 from pysentra.report.models import Finding
 
@@ -379,11 +380,19 @@ def check_file_contents(file_path: Path, rel_str: str) -> List[Finding]:
 
         # 1. Secrets check
         for name, pattern, severity, desc, remediation in SECRET_PATTERNS:
-            if pattern.search(line):
+            match = pattern.search(line)
+            if match:
                 if is_false_positive_secret(line) and name not in (
                     "AWS Access Key ID", "Stripe Secret Key", "Private Key Block"
                 ):
                     continue
+                if match.lastindex:
+                    redacted_line = (
+                        line[: match.start(1)] + REDACTED + line[match.end(1) :]
+                    ).strip()
+                else:
+                    redacted_line = line_strip
+                redacted_line = redact_text(redacted_line)
                 findings.append(
                     create_code_finding(
                         scope="Source Code Security & Secrets",
@@ -391,7 +400,7 @@ def check_file_contents(file_path: Path, rel_str: str) -> List[Finding]:
                         description=desc,
                         component=loc_str,
                         severity=severity,
-                        snippet=line_strip,
+                        snippet=redacted_line,
                         remediation=remediation,
                     )
                 )

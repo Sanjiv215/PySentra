@@ -2,6 +2,7 @@
 
 from typing import List
 
+from pysentra.redact import redact_env_text
 from pysentra.report.models import Finding
 
 from .common import ContextProtocol, finding, get
@@ -27,7 +28,7 @@ def run(ctx: ContextProtocol) -> List[Finding]:
                 "/.env",
                 "Critical",
                 "GET /.env HTTP/1.1",
-                r_text[:500],
+                redact_env_text(r_text)[:500],
                 "Remove sensitive files from the web root, revoke exposed secrets, "
                 "and deny dotfiles at the server layer.",
             )

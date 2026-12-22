@@ -2,6 +2,7 @@
 
 from typing import List
 
+from pysentra.redact import redact_cookie_header
 from pysentra.report.models import Finding
 
 from .common import ContextProtocol, finding, get
@@ -24,7 +25,7 @@ def run(ctx: ContextProtocol) -> List[Finding]:
                         "/",
                         "Medium",
                         "GET / HTTP/1.1",
-                        cookie,
+                        redact_cookie_header(cookie),
                         "Set HttpOnly, Secure, and an appropriate SameSite value on session cookies.",
                     )
                 )

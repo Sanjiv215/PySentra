@@ -1,0 +1,169 @@
+"""Regression tests for PySentra security audit remediation (#1-#19)."""
+
+import json
+from pathlib import Path
+from typing import Any, Dict, Optional
+
+import pytest
+import requests
+from requests.structures import CaseInsensitiveDict
+
+from pysentra.audit.logger import AuditLogger
+from pysentra.report.aggregator import write_report
+from pysentra.report.models import Finding
+from pysentra.scanner import (
+    api_checks,
+    auth_checks,
+    client_side_checks,
+    code_checks,
+    storage_privacy_checks,
+)
+
+
+def _make_response(
+    body: str,
+    status: int = 200,
+    headers: Optional[Dict[str, str]] = None,
+    url: str = "http://demo.local",
+) -> requests.Response:
+    resp = requests.Response()
+    resp.status_code = status
+    resp._content = body.encode("utf-8")
+    resp.headers = CaseInsensitiveDict(headers or {})
+    resp.url = url
+    return resp
+
+
+# ---------------------------------------------------------------------------
+# #1 Secret redaction across local/dynamic evidence, JSON/HTML, API, audit log
+# ---------------------------------------------------------------------------
+
+def test_01_local_code_redacts_secret_values_and_preserves_metadata(tmp_path: Path) -> None:
+    aws_val = "AKIA" + "Z9X8C7V6B5N4M3L2"
+    stripe_val = "sk_" + "live_" + "AbCdEfGhIjKlMnOpQrStUvWx"
+    db_pass = "Sup3rS3cretDbPass!"
+    api_val = "tok_" + "9876543210fedcba987654"
+    pem_body = "MIIEowIBAAKCAQEAtestmaterial123456"
+
+    src = tmp_path / "config.py"
+    src.write_text(
+        f'AWS_KEY = "{aws_val}"\n'
+        f'STRIPE_KEY = "{stripe_val}"\n'
+        f'DB_URL = "postgres://admin:{db_pass}@db.internal:5432/app"\n'
+        f'API_TOKEN = "{api_val}"\n'
+        f'KEY_PEM = """-----BEGIN RSA PRIVATE KEY-----\n{pem_body}\n-----END RSA PRIVATE KEY-----"""\n',
+        encoding="utf-8",
+    )
+
+    findings = code_checks.run_local_scan(str(tmp_path))
+    combined = "\n".join(f.poc_response_snippet + "\n" + f.description for f in findings)
+
+    for secret in (aws_val, stripe_val, db_pass, api_val, pem_body):
+        assert secret not in combined, f"Secret leaked in finding output: {secret[:6]}..."
+    assert "[REDACTED]" in combined
+    assert any("AWS Access Key ID" in f.title for f in findings)
+    assert any("config.py:" in f.affected_component for f in findings)
+
+
+def test_01_dynamic_checks_redact_secrets_in_evidence_and_reports(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    cookie_val = "sess_ultra_secret_value_998877"
+    env_secret = "env_ultra_secret_value_112233"
+    js_secret = "js_ultra_secret_value_445566"
+    pw_hash = "sha256$very_sensitive_hash_value_5544"
+    user_email = "alice.private@example.test"
+    query_token = "qtok_" + "ultra_" + "secret_776655"
+
+    class Ctx:
+        target = "http://demo.local"
+        test_app = False
+        auth_token = None
+        second_auth_token = None
+
+        def request(self, method: str, url: str, module: str, **kwargs: Any) -> requests.Response:
+            if url.endswith("/"):
+                return _make_response("<h1>ok</h1>", 200, {"Set-Cookie": f"session={cookie_val}; Path=/"})
+            if url.endswith("/.env"):
+                return _make_response(f"SECRET_KEY={env_secret}\nDATABASE_URL=sqlite:///local.db\n", 200)
+            if url.endswith("/static/app.js"):
+                return _make_response(
+                    f'const api_key = "{js_secret}";\n',
+                    200,
+                    {"Content-Type": "application/javascript"},
+                )
+            if url.endswith("/api/v1/users"):
+                return _make_response(
+                    json.dumps([{"id": 1, "email": user_email, "password_hash": pw_hash}]),
+                    200,
+                    {"Content-Type": "application/json"},
+                )
+            return _make_response("not found", 404)
+
+    ctx = Ctx()
+    all_findings = []
+    all_findings.extend(auth_checks.run(ctx))
+    all_findings.extend(storage_privacy_checks.run(ctx))
+    all_findings.extend(client_side_checks.run(ctx))
+    all_findings.extend(api_checks.run(ctx))
+
+    assert len(all_findings) >= 4
+    logger = AuditLogger()
+    logger.log("GET", f"http://demo.local/callback?access_token={query_token}&page=1", "auth")
+    assert query_token not in logger.entries[0]["url"]
+    assert "access_token=" in logger.entries[0]["url"]
+    assert "page=1" in logger.entries[0]["url"]
+
+    data = write_report(tmp_path / "rep", "http://demo.local", all_findings, logger.entries)
+    report_json = (tmp_path / "rep" / "report.json").read_text(encoding="utf-8")
+    report_html = (tmp_path / "rep" / "report.html").read_text(encoding="utf-8")
+
+    for secret in (cookie_val, env_secret, js_secret, pw_hash, user_email, query_token):
+        assert secret not in report_json, f"Secret leaked in report.json: {secret}"
+        assert secret not in report_html, f"Secret leaked in report.html: {secret}"
+
+    # Useful metadata must remain
+    assert "session=[REDACTED]" in report_json
+    assert "SECRET_KEY=[REDACTED]" in report_json
+    assert "password_hash" in report_json
+    assert "email" in report_json
+    assert data["audit_log"][0]["method"] == "GET"
+
+
+def test_01_write_report_redacts_preexisting_finding_and_audit_secrets(tmp_path: Path) -> None:
+    raw_token = "ghp_" + "A1B2C3D4E5F6G7H8I9J0K1L2M3N4O5P6Q7R8"
+    f = Finding(
+        title="Hardcoded Secret / API Token",
+        scope_area="Source Code Security & Secrets",
+        description="Potential hardcoded token.",
+        affected_component="app.py:1",
+        severity="High",
+        cvss_score=7.5,
+        cvss_vector="CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:L/A:N",
+        steps_to_reproduce=["Inspect app.py:1"],
+        poc_request=f"GET /api?api_key={raw_token} HTTP/1.1\nAuthorization: Bearer {raw_token}",
+        poc_response_snippet=f'api_key = "{raw_token}"',
+        business_impact="Exposure.",
+        remediation="Rotate.",
+    )
+    audit_entry = {
+        "timestamp": "2026-01-01T00:00:00Z",
+        "method": "GET",
+        "url": f"http://demo.local/?token={raw_token}",
+        "module": "api",
+    }
+    data = write_report(
+        tmp_path,
+        "http://user:s3cr3tpass@demo.local/?token=" + raw_token,
+        [f],
+        [audit_entry],
+    )
+    raw_json = (tmp_path / "report.json").read_text(encoding="utf-8")
+    raw_html = (tmp_path / "report.html").read_text(encoding="utf-8")
+    assert raw_token not in raw_json
+    assert raw_token not in raw_html
+    assert "s3cr3tpass" not in raw_json
+    assert "s3cr3tpass" not in raw_html
+    assert "[REDACTED]" in data["target"]
+    assert "[REDACTED]" in data["findings"][0]["poc_request"]
+    assert "[REDACTED]" in data["findings"][0]["poc_response_snippet"]

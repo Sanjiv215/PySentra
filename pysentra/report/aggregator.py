@@ -7,7 +7,23 @@ from typing import Any, Dict, Sequence, Union
 
 from jinja2 import Environment, PackageLoader, select_autoescape
 
+from pysentra.redact import redact_api_body, redact_text, redact_url
 from pysentra.report.models import Finding
+
+
+def _sanitize_finding(f: Finding) -> Dict[str, Any]:
+    item = f.to_dict()
+    item["description"] = redact_text(item.get("description", ""))
+    item["poc_request"] = redact_text(item.get("poc_request", ""))
+    item["poc_response_snippet"] = redact_api_body(item.get("poc_response_snippet", ""))
+    return item
+
+
+def _sanitize_audit_entry(entry: Dict[str, Any]) -> Dict[str, Any]:
+    cleaned = dict(entry)
+    if "url" in cleaned and isinstance(cleaned["url"], str):
+        cleaned["url"] = redact_url(cleaned["url"])
+    return cleaned
 
 
 def write_report(
@@ -44,14 +60,14 @@ def write_report(
             active_modules = ["auth", "authz", "input", "api", "client", "tls", "storage"]
 
     data: Dict[str, Any] = {
-        "target": target,
+        "target": redact_url(target),
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "scan_mode": scan_mode,
         "active_modules": list(active_modules),
         "weighted_risk_score": risk,
         "counts": counts,
-        "findings": [f.to_dict() for f in findings],
-        "audit_log": list(audit_entries),
+        "findings": [_sanitize_finding(f) for f in findings],
+        "audit_log": [_sanitize_audit_entry(e) for e in audit_entries],
     }
 
     (target_dir / "report.json").write_text(
