@@ -1,6 +1,8 @@
 """Report generation and aggregation for JSON and HTML formats."""
 
 import json
+import os
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, Sequence, Union
@@ -26,6 +28,26 @@ def _sanitize_audit_entry(entry: Dict[str, Any]) -> Dict[str, Any]:
     return cleaned
 
 
+def _atomic_write_private(dest: Path, content: str) -> None:
+    fd, tmp_name = tempfile.mkstemp(dir=str(dest.parent), prefix=".tmp-", suffix=".pysentra")
+    try:
+        try:
+            os.chmod(tmp_name, 0o600)
+        except OSError:
+            pass
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(content)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp_name, dest)
+    except Exception:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+
+
 def write_report(
     directory: Union[Path, str],
     target: str,
@@ -38,7 +60,11 @@ def write_report(
 ) -> Dict[str, Any]:
     """Write report.json and report.html under directory, returning the summary dict."""
     target_dir = Path(directory)
-    target_dir.mkdir(parents=True, exist_ok=True)
+    target_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    try:
+        os.chmod(target_dir, 0o700)
+    except OSError:
+        pass
 
     counts = {
         s: sum(1 for f in findings if f.severity == s)
@@ -75,17 +101,13 @@ def write_report(
     if dependency_status is not None:
         data["dependency_status"] = dict(dependency_status)
 
-    (target_dir / "report.json").write_text(
-        json.dumps(data, indent=2), encoding="utf-8"
-    )
+    _atomic_write_private(target_dir / "report.json", json.dumps(data, indent=2))
 
     env = Environment(
         loader=PackageLoader("pysentra", "report/templates"),
         autoescape=select_autoescape(),
     )
     template = env.get_template("report.html.j2")
-    (target_dir / "report.html").write_text(
-        template.render(**data), encoding="utf-8"
-    )
+    _atomic_write_private(target_dir / "report.html", template.render(**data))
 
     return data

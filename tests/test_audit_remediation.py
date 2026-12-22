@@ -870,6 +870,40 @@ def test_15_api_checks_inspect_json_keys_not_prose_substrings() -> None:
     assert any("rate-limit headers absent" in f.title for f in findings)
 
 
+# ---------------------------------------------------------------------------
+# #16 Unique, owner-private, atomic report directories
+# ---------------------------------------------------------------------------
+
+def test_16_report_directories_are_unique_private_and_atomic(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    import stat
+
+    from pysentra.scanner.runner import run_scan
+
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    (proj / "app.py").write_text("x = 1\n", encoding="utf-8")
+
+    monkeypatch.chdir(tmp_path)
+    _, dir1, _ = run_scan(str(proj), [], 5.0, offline=True)
+    _, dir2, _ = run_scan(str(proj), [], 5.0, offline=True)
+
+    assert dir1 != dir2, "Consecutive scans must never overwrite the same report directory"
+    assert dir1.is_dir() and dir2.is_dir()
+
+    # Check POSIX owner-only permissions (0700 dirs, 0600 files)
+    dir_mode = stat.S_IMODE(dir1.stat().st_mode)
+    json_mode = stat.S_IMODE((dir1 / "report.json").stat().st_mode)
+    html_mode = stat.S_IMODE((dir1 / "report.html").stat().st_mode)
+    assert dir_mode == 0o700, f"Expected 0700 report dir, got {oct(dir_mode)}"
+    assert json_mode == 0o600, f"Expected 0600 report.json, got {oct(json_mode)}"
+    assert html_mode == 0o600, f"Expected 0600 report.html, got {oct(html_mode)}"
+    # No leftover temp files
+    assert {p.name for p in dir1.iterdir()} == {"report.json", "report.html"}
+
+
+
 
 
 

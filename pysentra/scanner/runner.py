@@ -1,5 +1,7 @@
 """Scanner runner and orchestration for web applications and local codebases."""
 
+import os
+import secrets
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -102,6 +104,28 @@ def is_url(target: str) -> bool:
     return target.startswith("http://") or target.startswith("https://")
 
 
+def _allocate_report_dir(base: Path) -> Path:
+    """Atomically create a unique owner-private (0700) report directory."""
+    base.mkdir(parents=True, exist_ok=True)
+    try:
+        os.chmod(base, 0o700)
+    except OSError:
+        pass
+    for _ in range(32):
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+        candidate = base / f"{stamp}-{secrets.token_hex(4)}"
+        try:
+            candidate.mkdir(mode=0o700, exist_ok=False)
+            try:
+                os.chmod(candidate, 0o700)
+            except OSError:
+                pass
+            return candidate
+        except FileExistsError:
+            continue
+    raise RuntimeError("Could not allocate a unique report directory")
+
+
 def run_scan(
     target: str,
     selected: Sequence[str],
@@ -162,8 +186,7 @@ def run_scan(
             "module": "code_checks",
         }]
 
-    timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    report_dir = Path.cwd() / "pysentra-reports" / timestamp
+    report_dir = _allocate_report_dir(Path.cwd() / "pysentra-reports")
     data = write_report(
         report_dir,
         target,
