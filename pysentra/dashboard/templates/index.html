@@ -3,12 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; font-src 'self'; base-uri 'none'; form-action 'self'">
   <title>pysentra dashboard</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="{{ url_for('static', filename='dashboard.css') }}">
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
 <body class="bg-dark text-slate-100 font-sans antialiased min-h-screen">
   <div class="app-container">
@@ -59,7 +56,7 @@
             <span class="panel-subtitle">Distribution across severity tiers</span>
           </div>
           <div class="chart-container">
-            <canvas id="chart"></canvas>
+            <div id="chart" class="svg-chart-wrap" aria-label="Vulnerability severity breakdown chart"></div>
             <div id="chart-fallback" class="chart-fallback-text" style="display:none;"></div>
           </div>
         </div>

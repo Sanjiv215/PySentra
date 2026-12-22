@@ -167,3 +167,35 @@ def test_01_write_report_redacts_preexisting_finding_and_audit_secrets(tmp_path:
     assert "[REDACTED]" in data["target"]
     assert "[REDACTED]" in data["findings"][0]["poc_request"]
     assert "[REDACTED]" in data["findings"][0]["poc_response_snippet"]
+
+
+# ---------------------------------------------------------------------------
+# #2 Offline dashboard: no runtime external scripts/fonts/CDNs
+# ---------------------------------------------------------------------------
+
+def test_02_dashboard_uses_no_external_scripts_or_fonts(tmp_path: Path) -> None:
+    from pysentra.dashboard.server import create_app
+
+    report = {
+        "target": "/tmp/offline-project",
+        "timestamp": "2026-12-22T00:00:00Z",
+        "weighted_risk_score": 5.0,
+        "counts": {"Critical": 1, "High": 1, "Medium": 0, "Low": 0, "Info": 0},
+        "findings": [],
+        "audit_log": [],
+    }
+    (tmp_path / "report.json").write_text(json.dumps(report), encoding="utf-8")
+    (tmp_path / "report.html").write_text("<h1>ok</h1>", encoding="utf-8")
+
+    client = create_app(tmp_path).test_client()
+    html = client.get("/").get_data(as_text=True)
+    css = client.get("/static/dashboard.css").get_data(as_text=True)
+    js = client.get("/static/dashboard.js").get_data(as_text=True)
+
+    for marker in ("fonts.googleapis.com", "fonts.gstatic.com", "cdn.jsdelivr.net", "https://", "http://"):
+        assert marker not in html.lower(), f"External reference {marker!r} found in dashboard HTML"
+    for marker in ("fonts.googleapis.com", "fonts.gstatic.com", "https://", "http://"):
+        assert marker not in css.lower(), f"External reference {marker!r} found in dashboard CSS"
+    assert "chart.js" not in html.lower()
+    assert "svg" in js.lower() or "chart" in js.lower()
+

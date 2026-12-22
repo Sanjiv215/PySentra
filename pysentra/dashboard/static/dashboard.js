@@ -74,14 +74,12 @@
   }
 
   function renderChart() {
-    const canvas = document.querySelector('#chart');
+    const chartEl = document.querySelector('#chart');
     const fallback = document.querySelector('#chart-fallback');
-    if (!canvas) return;
+    if (!chartEl) return;
 
     const labels = ['Critical', 'High', 'Medium', 'Low', 'Info'];
     const values = labels.map(l => countsData[l] || 0);
-    const bgColors = labels.map(l => severityColors[l]);
-
     const total = values.reduce((a, b) => a + b, 0);
 
     if (total === 0) {
@@ -89,50 +87,44 @@
         fallback.style.display = 'block';
         fallback.textContent = 'No vulnerabilities detected. Clean scan!';
       }
-      canvas.style.display = 'none';
+      chartEl.style.display = 'none';
       return;
     }
 
-    if (window.Chart) {
-      new window.Chart(canvas, {
-        type: 'doughnut',
-        data: {
-          labels: labels,
-          datasets: [{
-            data: values,
-            backgroundColor: bgColors,
-            borderColor: '#0F172A',
-            borderWidth: 2,
-            hoverOffset: 6
-          }]
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          plugins: {
-            legend: {
-              position: 'right',
-              labels: {
-                color: '#94A3B8',
-                boxWidth: 12,
-                padding: 12,
-                font: {
-                  family: "'Plus Jakarta Sans', sans-serif",
-                  size: 11
-                }
-              }
-            }
-          },
-          cutout: '68%'
-        }
-      });
-    } else {
-      if (fallback) {
-        fallback.style.display = 'block';
-        fallback.innerHTML = labels.map(l => `<span>${l}: ${countsData[l] || 0}</span>`).join(' &nbsp;·&nbsp; ');
-      }
-      canvas.style.display = 'none';
-    }
+    const size = 180;
+    const stroke = 24;
+    const radius = (size - stroke) / 2;
+    const circumference = 2 * Math.PI * radius;
+    let offset = 0;
+
+    const segments = labels.map((label, idx) => {
+      const value = values[idx];
+      if (!value) return '';
+      const dash = (value / total) * circumference;
+      const seg = `<circle cx="${size / 2}" cy="${size / 2}" r="${radius}" fill="none" stroke="${severityColors[label]}" stroke-width="${stroke}" stroke-dasharray="${dash} ${circumference - dash}" stroke-dashoffset="${-offset}" transform="rotate(-90 ${size / 2} ${size / 2})"><title>${escapeHtml(label)}: ${value}</title></circle>`;
+      offset += dash;
+      return seg;
+    }).join('');
+
+    const legend = labels.map((label, idx) => `
+      <div class="svg-legend-item">
+        <span class="svg-legend-dot" style="background:${severityColors[label]}"></span>
+        <span>${escapeHtml(label)}</span>
+        <span class="svg-legend-count">${values[idx]}</span>
+      </div>
+    `).join('');
+
+    chartEl.style.display = 'flex';
+    if (fallback) fallback.style.display = 'none';
+    chartEl.innerHTML = `
+      <svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" role="img" aria-label="Severity distribution doughnut chart">
+        <circle cx="${size / 2}" cy="${size / 2}" r="${radius}" fill="none" stroke="#1E293B" stroke-width="${stroke}"></circle>
+        ${segments}
+        <text x="50%" y="48%" text-anchor="middle" fill="#F1F5F9" font-size="24" font-weight="800" font-family="ui-monospace, monospace">${total}</text>
+        <text x="50%" y="61%" text-anchor="middle" fill="#94A3B8" font-size="10" font-weight="600" letter-spacing="1">TOTAL</text>
+      </svg>
+      <div class="svg-chart-legend">${legend}</div>
+    `;
   }
 
   function setupControls() {
