@@ -817,6 +817,60 @@ def test_14_set_cookie_parses_multiple_headers_and_attributes_strictly() -> None
     assert not any("Session cookie" in f.title for f in auth_checks.run(StubCtx(hardened)))
 
 
+# ---------------------------------------------------------------------------
+# #15 Structured API field analysis (JSON keys, not substring matches)
+# ---------------------------------------------------------------------------
+
+def test_15_api_checks_inspect_json_keys_not_prose_substrings() -> None:
+    from pysentra.scanner import api_checks
+
+    class StubCtx:
+        def __init__(self, resp: requests.Response) -> None:
+            self.target = "http://demo.local"
+            self.test_app = False
+            self.auth_token = None
+            self.second_auth_token = None
+            self.resp = resp
+
+        def request(self, method: str, url: str, module: str, **kwargs: Any) -> requests.Response:
+            if url.endswith("/api/v1/users"):
+                return self.resp
+            return _make_response("ok", 404)
+
+    # Prose mentioning password/email inside a benign JSON message must NOT trigger sensitive fields
+    prose_resp = _make_response(
+        json.dumps({"message": "Password reset email instructions are configured in settings"}),
+        200,
+        {"Content-Type": "application/json", "X-RateLimit-Limit": "100"},
+    )
+    assert not any("sensitive user fields" in f.title for f in api_checks.run(StubCtx(prose_resp)))
+
+    # Non-JSON HTML page mentioning email/password must NOT trigger API sensitive fields or rate limit
+    html_resp = _make_response(
+        "<html><body>Please enter your email and password</body></html>",
+        200,
+        {"Content-Type": "text/html"},
+    )
+    assert len(api_checks.run(StubCtx(html_resp))) == 0
+
+    # Real JSON exposing password_hash and email keys MUST trigger and redact values
+    secret_hash = "bcrypt$real_hash_value_999"
+    real_email = "user@private.test"
+    real_resp = _make_response(
+        json.dumps([{"id": 1, "profile": {"email": real_email}, "password_hash": secret_hash}]),
+        200,
+        {"Content-Type": "APPLICATION/JSON; charset=utf-8"},
+    )
+    findings = api_checks.run(StubCtx(real_resp))
+    sens = next(f for f in findings if "sensitive user fields" in f.title)
+    assert "email" in sens.description
+    assert "password_hash" in sens.description
+    assert secret_hash not in sens.poc_response_snippet
+    assert real_email not in sens.poc_response_snippet
+    assert any("rate-limit headers absent" in f.title for f in findings)
+
+
+
 
 
 
