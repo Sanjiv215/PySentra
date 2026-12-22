@@ -27,7 +27,8 @@ If you discover a potential security vulnerability in pysentra, please report it
 
 Please provide:
 - A clear description of the vulnerability and potential attack scenarios.
-- Reproduction steps or minimal proof-of-concept (PoC) demonstration.
+- Reproduction steps or a minimal proof-of-concept using synthetic inputs in an authorized test environment.
+- Only the relevant, redacted output; remove credentials, tokens, private URLs, personal data, and proprietary scan findings before sharing. Do not attach complete scanner reports when a small example is sufficient.
 - The pysentra version(s) affected.
 - Any potential remediations or patches you suggest.
 
