@@ -129,11 +129,6 @@ def main(argv: Optional[List[str]] = None) -> None:
         help="Dashboard server port (default: 8765)",
     )
     scan_parser.add_argument(
-        "--headless-browser",
-        action="store_true",
-        help="Request optional Playwright-based browser checks",
-    )
-    scan_parser.add_argument(
         "--offline",
         action="store_true",
         help="Skip outbound OSV.dev dependency vulnerability lookups for local scans",

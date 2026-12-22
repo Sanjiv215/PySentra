@@ -903,6 +903,28 @@ def test_16_report_directories_are_unique_private_and_atomic(
     assert {p.name for p in dir1.iterdir()} == {"report.json", "report.html"}
 
 
+# ---------------------------------------------------------------------------
+# #17 Unimplemented --headless-browser flag removed and docs updated
+# ---------------------------------------------------------------------------
+
+def test_17_headless_browser_flag_removed_from_cli_and_docs(capsys: pytest.CaptureFixture[Any]) -> None:
+    from pysentra.cli import main
+
+    with pytest.raises(SystemExit) as exc_help:
+        main(["scan", "--help"])
+    assert exc_help.value.code == 0
+    help_text = capsys.readouterr().out
+    assert "--headless-browser" not in help_text
+
+    with pytest.raises(SystemExit) as exc_bad:
+        main(["scan", ".", "--i-am-authorized", "--headless-browser", "--no-open"])
+    assert exc_bad.value.code != 0
+
+    readme = (Path(__file__).parents[1] / "README.md").read_text(encoding="utf-8")
+    assert "--headless-browser" not in readme
+
+
+
 
 
 

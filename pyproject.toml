@@ -33,7 +33,6 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-headless = ["playwright>=1.40"]
 dev = [
   "pytest>=7",
   "build>=1",
