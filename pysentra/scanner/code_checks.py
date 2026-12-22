@@ -109,7 +109,7 @@ SECRET_PATTERNS = [
     ),
     (
         "Database Connection URI with Credentials",
-        re.compile(r"(?:postgres|postgresql|mysql|mongodb|redis):\/\/[a-zA-Z0-9_\-\.]+:[^@\s'\"<>]+@[a-zA-Z0-9_\-\.]+"),
+        re.compile(r"(?:postgres|postgresql|mysql|mongodb|redis):\/\/[a-zA-Z0-9_\-\.]+:([^@\s'\"<>]+)@[a-zA-Z0-9_\-\.]+"),
         "High",
         "Found database connection URI containing plaintext credentials.",
         "Store database credentials in environment variables and use a secrets manager.",
@@ -313,17 +313,35 @@ def should_skip_path(path: Path, root_dir: Path, custom_ignored: Set[str]) -> bo
     return False
 
 
-def is_false_positive_secret(line: str) -> bool:
-    """Filter out common placeholder patterns and dummy test values."""
-    lower = line.lower()
+def is_false_positive_secret(value: str) -> bool:
+    """Filter out obvious placeholder values based solely on the candidate secret itself."""
+    stripped = value.strip()
+    if not stripped:
+        return True
+    lower = stripped.lower()
+    if lower.startswith("${") and lower.endswith("}"):
+        return True
+    if lower.startswith("<") and lower.endswith(">"):
+        return True
     placeholders = (
-        "placeholder", "your_api_key", "your-api-key", "your_secret",
-        "your-secret", "example", "dummy", "change_me", "changeme",
-        "xxxxxxxx", "todo", "fixme", "test_key", "sample", "replace_with",
-        "os.getenv", "os.environ", "process.env", "get_secret", "secrets.",
-        "config(", "${", "<your", "...", "''", '""',
+        "placeholder",
+        "your_api_key",
+        "your-api-key",
+        "your_secret",
+        "your-secret",
+        "change_me",
+        "changeme",
+        "xxxxxxxx",
+        "replace_with",
+        "<your",
     )
-    return any(p in lower for p in placeholders)
+    if any(p in lower for p in placeholders):
+        return True
+    exact_placeholders = frozenset({
+        "example", "dummy", "sample", "test_key", "test_secret", "test_password",
+        "password", "secret", "changeme", "todo", "fixme", "...",
+    })
+    return lower in exact_placeholders
 
 
 def get_python_ignored_lines(content: str) -> Set[int]:
@@ -382,9 +400,13 @@ def check_file_contents(file_path: Path, rel_str: str) -> List[Finding]:
         for name, pattern, severity, desc, remediation in SECRET_PATTERNS:
             match = pattern.search(line)
             if match:
-                if is_false_positive_secret(line) and name not in (
-                    "AWS Access Key ID", "Stripe Secret Key", "Private Key Block"
-                ):
+                candidate = match.group(1) if match.lastindex else match.group(0)
+                if name not in (
+                    "AWS Access Key ID",
+                    "GCP API Key",
+                    "Stripe Secret Key",
+                    "Private Key Block",
+                ) and is_false_positive_secret(candidate):
                     continue
                 if match.lastindex:
                     redacted_line = (

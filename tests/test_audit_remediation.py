@@ -272,3 +272,41 @@ def test_03_idor_skips_or_inconclusive_without_distinct_identities_and_proof() -
     assert any(n["check"] == "idor" and n["status"] == "vulnerable" for n in ctx_proven.assessment_notes)
 
 
+# ---------------------------------------------------------------------------
+# #4 Placeholder heuristics must not suppress valid secrets via unrelated line text
+# ---------------------------------------------------------------------------
+
+def test_04_placeholder_heuristic_does_not_suppress_real_secrets(tmp_path: Path) -> None:
+    real_api = "rk_" + "9876543210" + "zyxwvutsrq"
+    real_pw = "Pr0dPass!9876"
+    real_db_pw = "DbProd!4321"
+    real_gcp = "AIza" + "SyA1B2C3D4E5F6G7H8I9J0K1L2M3N4O5P6Q"
+
+    src = tmp_path / "settings.py"
+    src.write_text(
+        f'api_key = "{real_api}"  # TODO: move to vault later\n'
+        f'password = "{real_pw}"  # sample config note\n'
+        f'db = "postgres://app:{real_db_pw}@db.example.internal:5432/main"\n'
+        f'gcp_key = "{real_gcp}"  # example comment\n'
+        'placeholder_key = "your_api_key_here_placeholder"\n'
+        'env_key = os.getenv("API_KEY")\n',
+        encoding="utf-8",
+    )
+
+    findings = code_checks.run_local_scan(str(tmp_path))
+    by_line = {f.affected_component.split(":")[-1]: f for f in findings}
+
+    assert "1" in by_line, "Real api_key with TODO comment was wrongly suppressed"
+    assert "2" in by_line, "Real password with sample comment was wrongly suppressed"
+    assert "3" in by_line, "Real DB URI on example hostname was wrongly suppressed"
+    assert "4" in by_line, "Real GCP API key with example comment was wrongly suppressed"
+    assert "5" not in by_line, "Actual placeholder value should still be skipped"
+    assert "6" not in by_line, "os.getenv lookup should not be flagged"
+
+    # Also verify none of the real values leaked
+    combined = "\n".join(f.poc_response_snippet for f in findings)
+    for secret in (real_api, real_pw, real_db_pw, real_gcp):
+        assert secret not in combined
+
+
+
