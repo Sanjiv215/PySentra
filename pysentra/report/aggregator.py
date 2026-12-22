@@ -33,6 +33,7 @@ def write_report(
     audit_entries: Sequence[Dict[str, Any]],
     scan_mode: Any = None,
     active_modules: Any = None,
+    assessment_notes: Any = None,
 ) -> Dict[str, Any]:
     """Write report.json and report.html under directory, returning the summary dict."""
     target_dir = Path(directory)
@@ -68,6 +69,7 @@ def write_report(
         "counts": counts,
         "findings": [_sanitize_finding(f) for f in findings],
         "audit_log": [_sanitize_audit_entry(e) for e in audit_entries],
+        "assessment_notes": list(assessment_notes or []),
     }
 
     (target_dir / "report.json").write_text(

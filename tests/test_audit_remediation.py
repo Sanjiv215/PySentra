@@ -199,3 +199,76 @@ def test_02_dashboard_uses_no_external_scripts_or_fonts(tmp_path: Path) -> None:
     assert "chart.js" not in html.lower()
     assert "svg" in js.lower() or "chart" in js.lower()
 
+
+# ---------------------------------------------------------------------------
+# #3 IDOR assessment requires distinct identities, verified ownership, proof
+# ---------------------------------------------------------------------------
+
+def test_03_idor_skips_or_inconclusive_without_distinct_identities_and_proof() -> None:
+    from pysentra.scanner import authz_checks
+
+    class StubCtx:
+        def __init__(self, tok_a: Optional[str], tok_b: Optional[str], responses: Dict[str, requests.Response]) -> None:
+            self.target = "http://demo.local"
+            self.test_app = False
+            self.auth_token = tok_a
+            self.second_auth_token = tok_b
+            self.responses = responses
+            self.assessment_notes: list[Dict[str, str]] = []
+
+        def request(self, method: str, url: str, module: str, **kwargs: Any) -> requests.Response:
+            headers = kwargs.get("headers") or {}
+            auth = headers.get("Authorization", "")
+            key = f"{url}|{auth}"
+            return self.responses.get(key, _make_response("not found", 404))
+
+    # Case A: missing second token -> skipped, no IDOR finding
+    ctx_missing = StubCtx("tok-a", None, {})
+    assert not any("IDOR" in f.title for f in authz_checks.run(ctx_missing))
+    assert any(n["check"] == "idor" and n["status"] == "skipped" for n in ctx_missing.assessment_notes)
+
+    # Case B: identical tokens -> inconclusive, no IDOR finding
+    ctx_same = StubCtx("tok-a", "tok-a", {})
+    assert not any("IDOR" in f.title for f in authz_checks.run(ctx_same))
+    assert any(n["check"] == "idor" and n["status"] == "inconclusive" for n in ctx_same.assessment_notes)
+
+    # Case C: unauthenticated 200 -> not proven IDOR
+    base = "http://demo.local/api/order/2"
+    ctx_unauth = StubCtx("tok-a", "tok-b", {
+        f"{base}|": _make_response('{"id": 2, "owner_id": 2}', 200, {"Content-Type": "application/json"}),
+        f"{base}|Bearer tok-a": _make_response('{"id": 2, "owner_id": 2}', 200, {"Content-Type": "application/json"}),
+        f"{base}|Bearer tok-b": _make_response('{"id": 2, "owner_id": 2}', 200, {"Content-Type": "application/json"}),
+    })
+    assert not any("IDOR" in f.title for f in authz_checks.run(ctx_unauth))
+    assert any(n["check"] == "idor" and n["status"] == "inconclusive" for n in ctx_unauth.assessment_notes)
+
+    # Case D: missing ownership verification on /api/order/1 -> inconclusive, no IDOR finding
+    ctx_no_proof = StubCtx("tok-a", "tok-b", {
+        f"{base}|": _make_response("unauthorized", 401),
+        f"{base}|Bearer tok-a": _make_response('{"id": 2, "owner_id": 2}', 200, {"Content-Type": "application/json"}),
+        f"{base}|Bearer tok-b": _make_response('{"id": 2, "owner_id": 2}', 200, {"Content-Type": "application/json"}),
+    })
+    assert not any("IDOR" in f.title for f in authz_checks.run(ctx_no_proof))
+    assert any(n["check"] == "idor" and n["status"] == "inconclusive" for n in ctx_no_proof.assessment_notes)
+
+    # Case E: distinct verified identities (owner 1 vs owner 2) and unauth blocked -> confirmed IDOR
+    ctx_proven = StubCtx("tok-a", "tok-b", {
+        f"{base}|": _make_response("unauthorized", 401),
+        "http://demo.local/api/order/1|Bearer tok-a": _make_response(
+            '{"id": 1, "owner_id": 1, "email": "a@example.test"}', 200, {"Content-Type": "application/json"}
+        ),
+        f"{base}|Bearer tok-b": _make_response(
+            '{"id": 2, "owner_id": 2, "email": "b@example.test"}', 200, {"Content-Type": "application/json"}
+        ),
+        f"{base}|Bearer tok-a": _make_response(
+            '{"id": 2, "owner_id": 2, "email": "b@example.test"}', 200, {"Content-Type": "application/json"}
+        ),
+    })
+    findings = authz_checks.run(ctx_proven)
+    idor_findings = [f for f in findings if "IDOR" in f.title]
+    assert len(idor_findings) == 1
+    assert "tok-a" not in idor_findings[0].poc_request
+    assert "tok-b" not in idor_findings[0].poc_request
+    assert any(n["check"] == "idor" and n["status"] == "vulnerable" for n in ctx_proven.assessment_notes)
+
+

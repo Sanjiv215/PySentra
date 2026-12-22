@@ -63,6 +63,7 @@ class ScanContext:
         self.auth_token = auth_token
         self.second_auth_token = second_auth_token
         self.audit = AuditLogger()
+        self.assessment_notes: List[Dict[str, str]] = []
         self.session = requests.Session()
         ua = (
             "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
@@ -100,6 +101,7 @@ def run_scan(
 ) -> Tuple[List[Finding], Path, Dict[str, Any]]:
     """Execute selected security modules against target (web URL or local folder)."""
     audit_entries: List[Dict[str, Any]] = []
+    assessment_notes: List[Dict[str, str]] = []
     findings: List[Finding] = []
 
     if is_url(target):
@@ -113,6 +115,7 @@ def run_scan(
         if "api" in selected or "client" in selected:
             findings.extend(cors_checks.run(ctx))
         audit_entries = ctx.audit.entries
+        assessment_notes = ctx.assessment_notes
     else:
         # Universal local code scan mode
         scan_mode = "Static Code & Dependency Assessment"
@@ -134,5 +137,6 @@ def run_scan(
         audit_entries,
         scan_mode=scan_mode,
         active_modules=active_modules,
+        assessment_notes=assessment_notes,
     )
     return findings, report_dir, data
