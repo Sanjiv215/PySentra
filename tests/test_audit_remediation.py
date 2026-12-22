@@ -924,6 +924,30 @@ def test_17_headless_browser_flag_removed_from_cli_and_docs(capsys: pytest.Captu
     assert "--headless-browser" not in readme
 
 
+# ---------------------------------------------------------------------------
+# #18 Reject NaN/inf rate limits and honor valid sub-0.1 rates
+# ---------------------------------------------------------------------------
+
+def test_18_rate_limit_rejects_nan_inf_and_honors_sub_0_1() -> None:
+    import math
+
+    from pysentra.cli import validate_rate_limit
+    from pysentra.scanner.runner import ScanContext
+
+    for bad in ("nan", "NaN", "inf", "-inf", "Infinity", "0", "-0.5", "abc"):
+        with pytest.raises(Exception):
+            validate_rate_limit(bad)
+
+    assert validate_rate_limit("0.05") == 0.05
+    ctx = ScanContext("http://demo.local", rate_limit=0.05)
+    assert math.isclose(ctx.interval, 20.0), f"Expected 20.0s interval for 0.05 req/s, got {ctx.interval}"
+
+    for bad_num in (float("nan"), float("inf"), float("-inf"), 0.0, -1.0):
+        with pytest.raises(ValueError):
+            ScanContext("http://demo.local", rate_limit=bad_num)
+
+
+
 
 
 

@@ -2,6 +2,7 @@
 
 import argparse
 import importlib.metadata
+import math
 import urllib.parse
 import webbrowser
 from pathlib import Path
@@ -45,15 +46,15 @@ def validate_target(target_str: Optional[str]) -> str:
 
 
 def validate_rate_limit(value_str: str) -> float:
-    """Validate that rate limit is a sane positive number."""
+    """Validate that rate limit is a finite positive number."""
     try:
         val = float(value_str)
-        if val <= 0:
+        if not math.isfinite(val) or val <= 0:
             raise ValueError
         return val
     except ValueError:
         raise argparse.ArgumentTypeError(
-            f"Invalid rate limit '{value_str}'. Rate limit must be a positive number (requests per second)."
+            f"Invalid rate limit '{value_str}'. Rate limit must be a finite positive number (requests per second)."
         )
 
 

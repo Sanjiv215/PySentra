@@ -1,5 +1,6 @@
 """Scanner runner and orchestration for web applications and local codebases."""
 
+import math
 import os
 import secrets
 import time
@@ -67,8 +68,10 @@ class ScanContext:
         auth_token: Optional[str] = None,
         second_auth_token: Optional[str] = None,
     ) -> None:
+        if not math.isfinite(rate_limit) or rate_limit <= 0:
+            raise ValueError(f"rate_limit must be a finite positive number, got {rate_limit!r}")
         self.target = target.rstrip("/")
-        self.interval = 1.0 / max(rate_limit, 0.1)
+        self.interval = 1.0 / rate_limit
         self.last = 0.0
         self.test_app = test_app
         self.auth_token = auth_token
