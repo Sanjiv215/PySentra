@@ -61,7 +61,7 @@ Both modes generate `report.json` and a printable `report.html` under `pysentra-
 
 ![Dashboard screenshot placeholder](docs/dashboard-placeholder.svg)
 
-The dashboard provides severity cards, a findings chart, interactive filters, expandable evidence/PoCs, and JSON/HTML export links. It binds strictly to `127.0.0.1` and requires zero credentials.
+The dashboard provides severity cards, a findings chart, interactive filters, expandable evidence/PoCs, and JSON/HTML export links. It binds to `127.0.0.1` by default and has no login. Keep that default: setting `--bind` to a non-loopback address can expose the findings and downloadable reports to other hosts. Use `Ctrl-C` to stop the dashboard when you finish; `--no-open` only disables automatic browser opening, not the dashboard itself.
 
 ## CLI Reference
 
