@@ -586,6 +586,51 @@ def test_09_go_mod_require_blocks_and_full_versions(tmp_path: Path) -> None:
     assert "github.com/old/mod" not in go_deps
 
 
+# ---------------------------------------------------------------------------
+# #10 Minimal OSV metadata and explicit --offline mode
+# ---------------------------------------------------------------------------
+
+def test_10_osv_sends_minimal_metadata_and_offline_skips_network(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from pysentra.scanner.runner import run_scan
+
+    proj = tmp_path / "secret_proj_name"
+    proj.mkdir()
+    (proj / "requirements.txt").write_text("requests==2.31.0  # secret internal note\n", encoding="utf-8")
+
+    payloads: list[Dict[str, Any]] = []
+
+    def mock_post(_self: Any, url: str, **kwargs: Any) -> requests.Response:
+        assert url == "https://api.osv.dev/v1/query"
+        payloads.append(kwargs["json"])
+        return _make_response('{"vulns": []}', 200, {"Content-Type": "application/json"})
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(requests.Session, "post", mock_post)
+
+    # Online mode sends strictly package name, ecosystem, version
+    _, _, rep_online = run_scan(str(proj), [], 5.0, offline=False)
+    assert len(payloads) == 1
+    assert set(payloads[0].keys()) == {"package", "version"}
+    assert set(payloads[0]["package"].keys()) == {"name", "ecosystem"}
+    serialized = json.dumps(payloads[0])
+    assert "secret_proj_name" not in serialized
+    assert "secret internal note" not in serialized
+    assert rep_online["dependency_status"]["status"] == "clean"
+
+    # Offline mode makes zero outbound OSV requests and marks status offline
+    payloads.clear()
+    _, _, rep_offline = run_scan(str(proj), [], 5.0, offline=True)
+    assert payloads == []
+    assert rep_offline["dependency_status"]["status"] == "offline"
+    assert any(
+        n["check"] == "dependency_osv" and n["status"] == "offline"
+        for n in rep_offline["assessment_notes"]
+    )
+
+
+
 
 
 

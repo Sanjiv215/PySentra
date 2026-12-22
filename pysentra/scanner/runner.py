@@ -110,6 +110,7 @@ def run_scan(
     auth_token: Optional[str] = None,
     second_auth_token: Optional[str] = None,
     progress: Callable[[str], None] = lambda _: None,
+    offline: bool = False,
 ) -> Tuple[List[Finding], Path, Dict[str, Any]]:
     """Execute selected security modules against target (web URL or local folder)."""
     audit_entries: List[Dict[str, Any]] = []
@@ -134,8 +135,16 @@ def run_scan(
         scan_mode = "Static Code & Dependency Assessment"
         active_modules = ["secrets", "insecure_config", "static_injection", "dependency_osv"]
         dependency_status = {}
-        findings = code_checks.run_local_scan(target, progress=progress, status_out=dependency_status)
-        if dependency_status.get("status") in ("unavailable", "invalid_response", "incomplete", "unsupported_manifest"):
+        findings = code_checks.run_local_scan(
+            target, progress=progress, status_out=dependency_status, offline=offline
+        )
+        if dependency_status.get("status") in (
+            "offline",
+            "unavailable",
+            "invalid_response",
+            "incomplete",
+            "unsupported_manifest",
+        ):
             assessment_notes.append({
                 "check": "dependency_osv",
                 "status": str(dependency_status["status"]),

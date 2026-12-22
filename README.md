@@ -77,6 +77,7 @@ The dashboard provides severity cards, a findings chart, interactive filters, ex
 | `--bind <host>` | Host address to bind the dashboard server; default `127.0.0.1`. |
 | `--port <port>` | Dashboard server port (integer 1-65535); default `8765`. |
 | `--headless-browser` | Request optional Playwright-based browser checks. |
+| `--offline` | Skip outbound OSV.dev dependency lookups during local code scans. |
 | `--no-open` | Do not automatically open the dashboard in a browser. |
 
 ## Architecture

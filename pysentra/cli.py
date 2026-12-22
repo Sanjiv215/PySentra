@@ -134,6 +134,11 @@ def main(argv: Optional[List[str]] = None) -> None:
         help="Request optional Playwright-based browser checks",
     )
     scan_parser.add_argument(
+        "--offline",
+        action="store_true",
+        help="Skip outbound OSV.dev dependency vulnerability lookups for local scans",
+    )
+    scan_parser.add_argument(
         "--no-open",
         action="store_true",
         help="Do not automatically open the dashboard in a browser",
@@ -192,6 +197,7 @@ def main(argv: Optional[List[str]] = None) -> None:
             args.auth_token,
             args.second_auth_token,
             update_progress,
+            offline=args.offline,
         )
 
     console.print(f"[bold green]Completed:[/] {len(findings)} findings. Reports: {directory}")

@@ -904,6 +904,7 @@ def run_local_scan(
     target_path: str,
     progress: Callable[[str], None] = lambda _: None,
     status_out: Optional[Dict[str, Any]] = None,
+    offline: bool = False,
 ) -> List[Finding]:
     """Execute language-agnostic security assessment over a local folder or file."""
     root = Path(target_path).resolve()
@@ -991,7 +992,10 @@ def run_local_scan(
         "unsupported_manifests": unsupported_found,
         "errors": [],
     }
-    if dependencies:
+    if dependencies and offline:
+        dep_status["status"] = "offline"
+        dep_status["unresolved"] = len(unresolved)
+    elif dependencies:
         findings.extend(query_osv_batch(dependencies, status_out=dep_status))
         dep_status["unsupported_manifests"] = unsupported_found
         dep_status["unresolved"] = len(unresolved)
