@@ -703,6 +703,35 @@ def _parse_npm_lock_v1_deps(
             _parse_npm_lock_v1_deps(nested, rel_p, add_dep)
 
 
+_GO_REQ_LINE_RE = re.compile(
+    r"""^["']?([^\s"'()]+)["']?\s+v?([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.\-]+)?(?:\+[0-9A-Za-z.\-]+)?)$"""
+)
+
+
+def _parse_go_mod(content: str, rel_p: str, add_dep: Callable[[str, str, str, str], None]) -> None:
+    in_require_block = False
+    for raw in content.splitlines():
+        line = raw.split("//", 1)[0].strip()
+        if not line:
+            continue
+        if in_require_block:
+            if line == ")":
+                in_require_block = False
+                continue
+            match = _GO_REQ_LINE_RE.match(line)
+            if match:
+                add_dep(match.group(1), match.group(2), "Go", rel_p)
+            continue
+        if re.match(r"^require\s*\($", line):
+            in_require_block = True
+            continue
+        if line.startswith("require "):
+            rest = line[len("require "):].strip()
+            match = _GO_REQ_LINE_RE.match(rest)
+            if match:
+                add_dep(match.group(1), match.group(2), "Go", rel_p)
+
+
 def parse_manifests(
     root_dir: Path,
     unresolved_out: Optional[List[str]] = None,
@@ -830,12 +859,9 @@ def parse_manifests(
         if should_skip_path(go_mod, root_dir, set()):
             continue
         manifest_found = True
+        rel_p = str(go_mod.relative_to(root_dir))
         try:
-            for line in go_mod.read_text(encoding="utf-8", errors="ignore").splitlines():
-                line = line.strip()
-                match = re.match(r"^require\s+([^\s]+)\s+v?([0-9\.]+)", line)
-                if match:
-                    dependencies.append((match.group(1), match.group(2), "Go", str(go_mod.relative_to(root_dir))))
+            _parse_go_mod(go_mod.read_text(encoding="utf-8", errors="ignore"), rel_p, add_dep)
         except Exception:
             pass
 

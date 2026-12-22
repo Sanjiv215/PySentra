@@ -550,6 +550,43 @@ def test_08_npm_package_lock_v1_v2_v3_and_deduplication(tmp_path: Path) -> None:
     assert npm_pairs.count(("lodash", "4.17.20")) == 1
 
 
+# ---------------------------------------------------------------------------
+# #9 Go require blocks and full valid version strings
+# ---------------------------------------------------------------------------
+
+def test_09_go_mod_require_blocks_and_full_versions(tmp_path: Path) -> None:
+    from pysentra.scanner.code_checks import parse_manifests
+
+    go_mod = tmp_path / "go.mod"
+    go_mod.write_text(
+        "module example.test/app\n\n"
+        "go 1.21\n\n"
+        "require golang.org/x/net v0.17.0 // indirect\n\n"
+        "require (\n"
+        "    github.com/gin-gonic/gin v1.9.1\n"
+        "    golang.org/x/crypto v0.0.0-20230101000000-abcdef123456 // indirect\n"
+        "    github.com/dgrijalva/jwt-go v3.2.0+incompatible\n"
+        "    github.com/pkg/pre v1.2.3-rc.1\n"
+        ")\n\n"
+        "replace (\n"
+        "    github.com/old/mod v1.0.0 => github.com/new/mod v1.0.1\n"
+        ")\n",
+        encoding="utf-8",
+    )
+
+    deps, found = parse_manifests(tmp_path)
+    assert found is True
+    go_deps = {name: ver for name, ver, eco, _ in deps if eco == "Go"}
+
+    assert go_deps["golang.org/x/net"] == "0.17.0"
+    assert go_deps["github.com/gin-gonic/gin"] == "1.9.1"
+    assert go_deps["golang.org/x/crypto"] == "0.0.0-20230101000000-abcdef123456"
+    assert go_deps["github.com/dgrijalva/jwt-go"] == "3.2.0+incompatible"
+    assert go_deps["github.com/pkg/pre"] == "1.2.3-rc.1"
+    assert "github.com/old/mod" not in go_deps
+
+
+
 
 
 
