@@ -682,6 +682,27 @@ def _parse_pyproject_toml(
                     unresolved.append(f"{rel_p}: {pkg} {spec}")
 
 
+_EXACT_SEMVER_RE = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.\-]+)?(?:\+[0-9A-Za-z.\-]+)?$")
+
+
+def _parse_npm_lock_v1_deps(
+    deps_dict: Any,
+    rel_p: str,
+    add_dep: Callable[[str, str, str, str], None],
+) -> None:
+    if not isinstance(deps_dict, dict):
+        return
+    for name, meta in deps_dict.items():
+        if not isinstance(meta, dict):
+            continue
+        ver = str(meta.get("version", "")).strip()
+        if ver and not ver.startswith(("file:", "link:", "git+", "http://", "https://")):
+            add_dep(name, ver, "npm", rel_p)
+        nested = meta.get("dependencies")
+        if nested:
+            _parse_npm_lock_v1_deps(nested, rel_p, add_dep)
+
+
 def parse_manifests(
     root_dir: Path,
     unresolved_out: Optional[List[str]] = None,
@@ -755,18 +776,52 @@ def parse_manifests(
         except Exception:
             pass
 
-    # 2. package.json / package-lock.json
+    # 2a. package-lock.json (v1, v2, v3)
+    locked_npm_dirs: Set[Path] = set()
+    for pkg_lock in root_dir.glob("**/package-lock.json"):
+        if should_skip_path(pkg_lock, root_dir, set()):
+            continue
+        manifest_found = True
+        locked_npm_dirs.add(pkg_lock.parent)
+        rel_p = str(pkg_lock.relative_to(root_dir))
+        try:
+            data = json.loads(pkg_lock.read_text(encoding="utf-8", errors="ignore"))
+            if isinstance(data, dict) and isinstance(data.get("packages"), dict):
+                for pkg_path, meta in data["packages"].items():
+                    if not pkg_path or not isinstance(meta, dict) or meta.get("link"):
+                        continue
+                    ver = str(meta.get("version", "")).strip()
+                    if not ver:
+                        continue
+                    name = str(meta.get("name", "")).strip()
+                    if not name:
+                        if "node_modules/" in pkg_path:
+                            name = pkg_path.rsplit("node_modules/", 1)[1].strip("/")
+                        else:
+                            continue
+                    if name:
+                        add_dep(name, ver, "npm", rel_p)
+            elif isinstance(data, dict) and isinstance(data.get("dependencies"), dict):
+                _parse_npm_lock_v1_deps(data["dependencies"], rel_p, add_dep)
+        except Exception:
+            pass
+
+    # 2b. package.json (exact pinned versions only; ranges marked unresolved if unlocked)
     for pkg_json in root_dir.glob("**/package.json"):
         if should_skip_path(pkg_json, root_dir, set()):
             continue
         manifest_found = True
+        rel_p = str(pkg_json.relative_to(root_dir))
+        has_lock = pkg_json.parent in locked_npm_dirs
         try:
             data = json.loads(pkg_json.read_text(encoding="utf-8", errors="ignore"))
             deps = {**data.get("dependencies", {}), **data.get("devDependencies", {})}
             for name, ver in deps.items():
-                clean_ver = re.sub(r"^[^\d]*", "", str(ver))
-                if clean_ver:
-                    dependencies.append((name, clean_ver, "npm", str(pkg_json.relative_to(root_dir))))
+                ver_str = str(ver).strip()
+                if _EXACT_SEMVER_RE.match(ver_str):
+                    add_dep(name, ver_str, "npm", rel_p)
+                elif not has_lock:
+                    unresolved.append(f"{rel_p}: {name} {ver_str}")
         except Exception:
             pass
 

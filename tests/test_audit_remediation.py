@@ -477,6 +477,80 @@ def test_07_python_version_resolution_and_lockfiles(tmp_path: Path) -> None:
     assert any("werkzeug" in u for u in unresolved)
 
 
+# ---------------------------------------------------------------------------
+# #8 npm package-lock.json v1/v2/v3 parsing & deduplication
+# ---------------------------------------------------------------------------
+
+def test_08_npm_package_lock_v1_v2_v3_and_deduplication(tmp_path: Path) -> None:
+    from pysentra.scanner.code_checks import parse_manifests
+
+    # v2/v3 lockfile + package.json with ranges
+    web = tmp_path / "web"
+    web.mkdir()
+    (web / "package.json").write_text(
+        json.dumps({
+            "dependencies": {"express": "^4.18.0", "lodash": "4.17.20"},
+            "devDependencies": {"jest": "~29.0.0"},
+        }),
+        encoding="utf-8",
+    )
+    (web / "package-lock.json").write_text(
+        json.dumps({
+            "lockfileVersion": 3,
+            "packages": {
+                "": {"name": "web", "version": "1.0.0"},
+                "node_modules/express": {"version": "4.18.2"},
+                "node_modules/express/node_modules/qs": {"version": "6.11.0"},
+                "node_modules/lodash": {"version": "4.17.20"},
+                "node_modules/@scope/pkg": {"version": "2.0.0-beta.1"},
+                "node_modules/local-link": {"link": True, "resolved": "../local"},
+                "node_modules/dup-parent/node_modules/qs": {"version": "6.11.0"},
+            },
+        }),
+        encoding="utf-8",
+    )
+
+    # v1 lockfile with nested transitive dependencies
+    legacy = tmp_path / "legacy"
+    legacy.mkdir()
+    (legacy / "package-lock.json").write_text(
+        json.dumps({
+            "lockfileVersion": 1,
+            "dependencies": {
+                "axios": {
+                    "version": "0.21.1",
+                    "dependencies": {
+                        "follow-redirects": {"version": "1.14.1"},
+                    },
+                },
+            },
+        }),
+        encoding="utf-8",
+    )
+
+    unresolved: list[str] = []
+    deps, found = parse_manifests(tmp_path, unresolved_out=unresolved)
+    assert found is True
+    npm_pairs = [(n, v) for n, v, eco, _ in deps if eco == "npm"]
+
+    assert ("express", "4.18.2") in npm_pairs
+    assert ("qs", "6.11.0") in npm_pairs
+    assert ("lodash", "4.17.20") in npm_pairs
+    assert ("@scope/pkg", "2.0.0-beta.1") in npm_pairs
+    assert ("axios", "0.21.1") in npm_pairs
+    assert ("follow-redirects", "1.14.1") in npm_pairs
+
+    # Ranges from package.json must NOT be treated as exact installed versions
+    assert ("express", "4.18.0") not in npm_pairs
+    assert ("jest", "29.0.0") not in npm_pairs
+    # Linked local entry skipped
+    assert not any(n == "local-link" for n, _ in npm_pairs)
+    # Deduplicated
+    assert npm_pairs.count(("qs", "6.11.0")) == 1
+    assert npm_pairs.count(("lodash", "4.17.20")) == 1
+
+
+
 
 
 
