@@ -114,6 +114,7 @@ def run_scan(
     """Execute selected security modules against target (web URL or local folder)."""
     audit_entries: List[Dict[str, Any]] = []
     assessment_notes: List[Dict[str, str]] = []
+    dependency_status: Optional[Dict[str, Any]] = None
     findings: List[Finding] = []
 
     if is_url(target):
@@ -132,7 +133,19 @@ def run_scan(
         # Universal local code scan mode
         scan_mode = "Static Code & Dependency Assessment"
         active_modules = ["secrets", "insecure_config", "static_injection", "dependency_osv"]
-        findings = code_checks.run_local_scan(target, progress=progress)
+        dependency_status = {}
+        findings = code_checks.run_local_scan(target, progress=progress, status_out=dependency_status)
+        if dependency_status.get("status") in ("unavailable", "invalid_response", "incomplete", "unsupported_manifest"):
+            assessment_notes.append({
+                "check": "dependency_osv",
+                "status": str(dependency_status["status"]),
+                "reason": (
+                    f"checked={dependency_status.get('checked', 0)}, "
+                    f"failed={dependency_status.get('failed', 0)}, "
+                    f"invalid={dependency_status.get('invalid_responses', 0)}, "
+                    f"unresolved={dependency_status.get('unresolved', 0)}"
+                ),
+            })
         audit_entries = [{
             "timestamp": datetime.now(timezone.utc).isoformat(),
             "method": "STATIC_CODE_SCAN",
@@ -150,5 +163,6 @@ def run_scan(
         scan_mode=scan_mode,
         active_modules=active_modules,
         assessment_notes=assessment_notes,
+        dependency_status=dependency_status,
     )
     return findings, report_dir, data

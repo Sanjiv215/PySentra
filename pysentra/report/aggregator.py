@@ -34,6 +34,7 @@ def write_report(
     scan_mode: Any = None,
     active_modules: Any = None,
     assessment_notes: Any = None,
+    dependency_status: Any = None,
 ) -> Dict[str, Any]:
     """Write report.json and report.html under directory, returning the summary dict."""
     target_dir = Path(directory)
@@ -71,6 +72,8 @@ def write_report(
         "audit_log": [_sanitize_audit_entry(e) for e in audit_entries],
         "assessment_notes": list(assessment_notes or []),
     }
+    if dependency_status is not None:
+        data["dependency_status"] = dict(dependency_status)
 
     (target_dir / "report.json").write_text(
         json.dumps(data, indent=2), encoding="utf-8"

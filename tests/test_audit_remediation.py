@@ -354,5 +354,56 @@ def test_05_scope_restriction_blocks_cross_origin_and_credentials(monkeypatch: p
     assert called == [("http://demo.local:8000/ok", False)]
 
 
+# ---------------------------------------------------------------------------
+# #6 Distinguish OSV unavailability, invalid responses, unsupported manifests
+# ---------------------------------------------------------------------------
+
+def test_06_osv_statuses_distinguish_unavailable_invalid_unsupported_and_clean(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from pysentra.scanner.runner import run_scan
+
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    (proj / "requirements.txt").write_text("urllib3==1.26.4\n", encoding="utf-8")
+
+    # 1. OSV network error -> unavailable (NOT clean)
+    def fail_post(_self: Any, _url: str, **_kwargs: Any) -> Any:
+        raise requests.ConnectionError("network down")
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(requests.Session, "post", fail_post)
+    _, _, report_unavail = run_scan(str(proj), [], 5.0)
+    assert report_unavail["dependency_status"]["status"] == "unavailable"
+    assert report_unavail["dependency_status"]["failed"] == 1
+
+    # 2. OSV invalid JSON / malformed response -> invalid_response (NOT clean)
+    def invalid_post(_self: Any, _url: str, **_kwargs: Any) -> requests.Response:
+        return _make_response('{"vulns": "not-a-list"}', 200, {"Content-Type": "application/json"})
+
+    monkeypatch.setattr(requests.Session, "post", invalid_post)
+    _, _, report_invalid = run_scan(str(proj), [], 5.0)
+    assert report_invalid["dependency_status"]["status"] == "invalid_response"
+    assert report_invalid["dependency_status"]["invalid_responses"] == 1
+
+    # 3. OSV clean 200 -> clean
+    def clean_post(_self: Any, _url: str, **_kwargs: Any) -> requests.Response:
+        return _make_response('{"vulns": []}', 200, {"Content-Type": "application/json"})
+
+    monkeypatch.setattr(requests.Session, "post", clean_post)
+    _, _, report_clean = run_scan(str(proj), [], 5.0)
+    assert report_clean["dependency_status"]["status"] == "clean"
+    assert report_clean["dependency_status"]["checked"] == 1
+
+    # 4. Unsupported manifest -> unsupported_manifest
+    unsupported = tmp_path / "rust_proj"
+    unsupported.mkdir()
+    (unsupported / "Cargo.toml").write_text('[package]\nname="demo"\n', encoding="utf-8")
+    _, _, report_unsup = run_scan(str(unsupported), [], 5.0)
+    assert report_unsup["dependency_status"]["status"] == "unsupported_manifest"
+    assert "Cargo.toml" in report_unsup["dependency_status"]["unsupported_manifests"]
+
+
+
 
 

@@ -4,7 +4,7 @@ import fnmatch
 import json
 import re
 from pathlib import Path
-from typing import Callable, List, Set, Tuple
+from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 import requests
 
@@ -460,10 +460,41 @@ def check_file_contents(file_path: Path, rel_str: str) -> List[Finding]:
     return findings
 
 
-def query_osv_batch(dependencies: List[Tuple[str, str, str, str]]) -> List[Finding]:
+UNSUPPORTED_MANIFEST_NAMES = frozenset({
+    "Cargo.toml",
+    "Cargo.lock",
+    "pom.xml",
+    "build.gradle",
+    "build.gradle.kts",
+    "yarn.lock",
+    "pnpm-lock.yaml",
+    "composer.lock",
+    "go.sum",
+    "Gemfile",
+    "mix.exs",
+    "mix.lock",
+})
+
+
+def query_osv_batch(
+    dependencies: List[Tuple[str, str, str, str]],
+    status_out: Optional[Dict[str, Any]] = None,
+) -> List[Finding]:
     """Query the free OSV.dev vulnerability API for known package CVEs."""
     findings: List[Finding] = []
+    stats: Dict[str, Any] = {
+        "status": "clean",
+        "checked": 0,
+        "vulnerable": 0,
+        "failed": 0,
+        "invalid_responses": 0,
+        "unresolved": 0,
+        "unsupported_manifests": [],
+        "errors": [],
+    }
     if not dependencies:
+        if status_out is not None:
+            status_out.update(stats)
         return findings
 
     session = requests.Session()
@@ -475,31 +506,60 @@ def query_osv_batch(dependencies: List[Tuple[str, str, str, str]]) -> List[Findi
                 "version": version,
             }
             resp = session.post("https://api.osv.dev/v1/query", json=payload, timeout=3)
-            if resp.status_code == 200:
+            if resp.status_code != 200:
+                stats["failed"] += 1
+                stats["errors"].append(f"{ecosystem}:{pkg_name}@{version}: HTTP {resp.status_code}")
+                continue
+            try:
                 data = resp.json()
-                vulns = data.get("vulns", [])
-                for vuln in vulns:
-                    vuln_id = vuln.get("id", "VULN")
-                    summary = vuln.get("summary") or vuln.get("details") or "Known security vulnerability"
-                    aliases = ", ".join(vuln.get("aliases", []))
-                    if aliases:
-                        summary += f" ({aliases})"
-
-                    findings.append(
-                        create_code_finding(
-                            scope="Dependency Vulnerabilities",
-                            title=f"Vulnerable Dependency: {pkg_name} {version} ({vuln_id})",
-                            description=f"Package {pkg_name} {version} is affected by {vuln_id}: {summary[:200]}",
-                            component=f"{manifest_path} ({pkg_name}=={version})",
-                            severity="High",
-                            snippet=f"{pkg_name}=={version}\nOSV ID: {vuln_id}\nAliases: {aliases}",
-                            remediation=f"Upgrade {pkg_name} to a secure, non-vulnerable version.",
-                        )
+            except ValueError:
+                stats["invalid_responses"] += 1
+                stats["errors"].append(f"{ecosystem}:{pkg_name}@{version}: invalid JSON response")
+                continue
+            if not isinstance(data, dict) or ("vulns" in data and not isinstance(data["vulns"], list)):
+                stats["invalid_responses"] += 1
+                stats["errors"].append(f"{ecosystem}:{pkg_name}@{version}: unexpected response schema")
+                continue
+            stats["checked"] += 1
+            vulns = data.get("vulns", [])
+            for vuln in vulns:
+                if not isinstance(vuln, dict):
+                    stats["invalid_responses"] += 1
+                    continue
+                vuln_id = vuln.get("id", "VULN")
+                summary = vuln.get("summary") or vuln.get("details") or "Known security vulnerability"
+                aliases = ", ".join(vuln.get("aliases", []))
+                if aliases:
+                    summary += f" ({aliases})"
+                stats["vulnerable"] += 1
+                findings.append(
+                    create_code_finding(
+                        scope="Dependency Vulnerabilities",
+                        title=f"Vulnerable Dependency: {pkg_name} {version} ({vuln_id})",
+                        description=f"Package {pkg_name} {version} is affected by {vuln_id}: {summary[:200]}",
+                        component=f"{manifest_path} ({pkg_name}=={version})",
+                        severity="High",
+                        snippet=f"{pkg_name}=={version}\nOSV ID: {vuln_id}\nAliases: {aliases}",
+                        remediation=f"Upgrade {pkg_name} to a secure, non-vulnerable version.",
                     )
-        except Exception:
-            # Continue gracefully on offline/sandboxed execution without crashing
-            pass
+                )
+        except requests.RequestException as exc:
+            stats["failed"] += 1
+            stats["errors"].append(f"{ecosystem}:{pkg_name}@{version}: {type(exc).__name__}")
 
+    if stats["checked"] == 0 and stats["invalid_responses"] > 0 and stats["failed"] == 0:
+        stats["status"] = "invalid_response"
+    elif stats["checked"] == 0 and stats["failed"] > 0:
+        stats["status"] = "unavailable"
+    elif stats["failed"] > 0 or stats["invalid_responses"] > 0:
+        stats["status"] = "incomplete"
+    elif stats["vulnerable"] > 0:
+        stats["status"] = "vulnerable"
+    else:
+        stats["status"] = "clean"
+
+    if status_out is not None:
+        status_out.update(stats)
     return findings
 
 
@@ -587,6 +647,7 @@ def parse_manifests(root_dir: Path) -> Tuple[List[Tuple[str, str, str, str]], bo
 def run_local_scan(
     target_path: str,
     progress: Callable[[str], None] = lambda _: None,
+    status_out: Optional[Dict[str, Any]] = None,
 ) -> List[Finding]:
     """Execute language-agnostic security assessment over a local folder or file."""
     root = Path(target_path).resolve()
@@ -659,10 +720,42 @@ def run_local_scan(
 
     # c) Dependency vulnerability checks via OSV.dev
     progress("Checking dependencies against OSV.dev database")
+    unsupported_found = sorted({
+        p.name for p in files_to_scan if p.name in UNSUPPORTED_MANIFEST_NAMES
+    })
     dependencies, manifest_found = parse_manifests(base_dir)
+    dep_status: Dict[str, Any] = {
+        "status": "no_manifests",
+        "checked": 0,
+        "vulnerable": 0,
+        "failed": 0,
+        "invalid_responses": 0,
+        "unresolved": 0,
+        "unsupported_manifests": unsupported_found,
+        "errors": [],
+    }
     if dependencies:
-        findings.extend(query_osv_batch(dependencies))
-    elif not manifest_found:
+        findings.extend(query_osv_batch(dependencies, status_out=dep_status))
+        dep_status["unsupported_manifests"] = unsupported_found
+    elif unsupported_found and not manifest_found:
+        dep_status["status"] = "unsupported_manifest"
+        findings.append(
+            create_code_finding(
+                scope="Dependency Vulnerabilities",
+                title="Unsupported Dependency Manifests Found",
+                description=(
+                    "Detected dependency manifests not yet supported for automated resolution: "
+                    + ", ".join(unsupported_found)
+                ),
+                component=str(base_dir),
+                severity="Info",
+                snippet="Unsupported manifests: " + ", ".join(unsupported_found),
+                remediation="Review dependencies manually with an ecosystem-specific vulnerability scanner.",
+            )
+        )
+    elif manifest_found:
+        dep_status["status"] = "incomplete"
+    else:
         findings.append(
             create_code_finding(
                 scope="Dependency Vulnerabilities",
@@ -674,5 +767,8 @@ def run_local_scan(
                 remediation="Ensure project dependencies are declared in standard package manifests.",
             )
         )
+
+    if status_out is not None:
+        status_out.update(dep_status)
 
     return findings
