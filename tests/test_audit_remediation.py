@@ -404,6 +404,80 @@ def test_06_osv_statuses_distinguish_unavailable_invalid_unsupported_and_clean(
     assert "Cargo.toml" in report_unsup["dependency_status"]["unsupported_manifests"]
 
 
+# ---------------------------------------------------------------------------
+# #7 Python dependency resolution: exact versions, extras, PEP 440, lockfiles
+# ---------------------------------------------------------------------------
+
+def test_07_python_version_resolution_and_lockfiles(tmp_path: Path) -> None:
+    from pysentra.scanner.code_checks import parse_manifests
+
+    req = tmp_path / "requirements.txt"
+    req.write_text(
+        "requests[security,socks]==2.31.0  # pinned\n"
+        "Django==4.2.0rc1; python_version >= '3.9'\n"
+        "torch==2.1.0+cpu\n"
+        "flask>=3.0.0\n"
+        "pydantic~=2.5.0\n"
+        "urllib3>=1.26,<2.0\n"
+        "click===8.1.7\n",
+        encoding="utf-8",
+    )
+    pyproject = tmp_path / "pyproject.toml"
+    pyproject.write_text(
+        "[project]\n"
+        'name = "demo"\n'
+        "dependencies = [\n"
+        '  "jinja2==3.1.2",\n'
+        '  "werkzeug>=2.3.0",\n'
+        "]\n",
+        encoding="utf-8",
+    )
+    poetry = tmp_path / "poetry.lock"
+    poetry.write_text(
+        "[[package]]\n"
+        'name = "certifi"\n'
+        'version = "2023.7.22"\n',
+        encoding="utf-8",
+    )
+    uv_lock = tmp_path / "uv.lock"
+    uv_lock.write_text(
+        "[[package]]\n"
+        'name = "idna"\n'
+        'version = "3.4"\n',
+        encoding="utf-8",
+    )
+    pipfile_lock = tmp_path / "Pipfile.lock"
+    pipfile_lock.write_text(
+        json.dumps({
+            "default": {"itsdangerous": {"version": "==2.1.2"}},
+            "develop": {"pytest": {"version": "==7.4.0"}},
+        }),
+        encoding="utf-8",
+    )
+
+    unresolved: list[str] = []
+    deps, found = parse_manifests(tmp_path, unresolved_out=unresolved)
+    assert found is True
+    by_name = {name.lower(): ver for name, ver, eco, _ in deps if eco == "PyPI"}
+
+    assert by_name["requests"] == "2.31.0"
+    assert by_name["django"] == "4.2.0rc1"
+    assert by_name["torch"] == "2.1.0+cpu"
+    assert by_name["click"] == "8.1.7"
+    assert by_name["jinja2"] == "3.1.2"
+    assert by_name["certifi"] == "2023.7.22"
+    assert by_name["idna"] == "3.4"
+    assert by_name["itsdangerous"] == "2.1.2"
+    assert by_name["pytest"] == "7.4.0"
+
+    # Non-exact ranges MUST NOT be treated as installed versions
+    for ranged in ("flask", "pydantic", "urllib3", "werkzeug"):
+        assert ranged not in by_name, f"Lower bound {ranged} was wrongly treated as exact installed version"
+    assert any("flask" in u for u in unresolved)
+    assert any("werkzeug" in u for u in unresolved)
+
+
+
 
 
 

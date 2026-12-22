@@ -563,23 +563,195 @@ def query_osv_batch(
     return findings
 
 
-def parse_manifests(root_dir: Path) -> Tuple[List[Tuple[str, str, str, str]], bool]:
+_PY_REQ_RE = re.compile(
+    r"^([A-Za-z0-9][A-Za-z0-9._\-]*)"
+    r"(?:\[[^\]]*\])?"
+    r"\s*(===|==|>=|<=|~=|!=|>|<)\s*"
+    r"([A-Za-z0-9][A-Za-z0-9._\-+!*]*)"
+)
+
+
+def _normalize_py_name(name: str) -> str:
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def _parse_python_requirement(
+    line: str,
+    rel_p: str,
+    add_dep: Callable[[str, str, str, str], None],
+    unresolved: List[str],
+) -> None:
+    cleaned = line.strip().split("#", 1)[0].split(";", 1)[0].strip()
+    if not cleaned or cleaned.startswith(("-", "git+", "http://", "https://")):
+        return
+    # Strip trailing pip flags (e.g. --hash=...)
+    cleaned = re.split(r"\s+--", cleaned, maxsplit=1)[0].strip()
+    match = _PY_REQ_RE.match(cleaned)
+    if not match:
+        unresolved.append(f"{rel_p}: {cleaned}")
+        return
+    name, op, ver = match.group(1).strip(), match.group(2), match.group(3).strip()
+    rest = cleaned[match.end():].strip()
+    if op in ("==", "===") and not rest and "*" not in ver:
+        add_dep(name, ver, "PyPI", rel_p)
+    else:
+        unresolved.append(f"{rel_p}: {cleaned}")
+
+
+def _parse_toml_lock_packages(content: str, rel_p: str, add_dep: Callable[[str, str, str, str], None]) -> None:
+    in_pkg = False
+    name: Optional[str] = None
+    version: Optional[str] = None
+    for raw in content.splitlines():
+        line = raw.strip()
+        if line == "[[package]]":
+            if in_pkg and name and version:
+                add_dep(name, version, "PyPI", rel_p)
+            in_pkg = True
+            name = None
+            version = None
+            continue
+        if line.startswith("[") and not line.startswith("[["):
+            if in_pkg and name and version:
+                add_dep(name, version, "PyPI", rel_p)
+            in_pkg = False
+            continue
+        if not in_pkg:
+            continue
+        m_name = re.match(r'^name\s*=\s*["\']([^"\']+)["\']', line)
+        if m_name:
+            name = m_name.group(1).strip()
+        m_ver = re.match(r'^version\s*=\s*["\']([^"\']+)["\']', line)
+        if m_ver:
+            version = m_ver.group(1).strip()
+    if in_pkg and name and version:
+        add_dep(name, version, "PyPI", rel_p)
+
+
+def _parse_pyproject_toml(
+    content: str,
+    rel_p: str,
+    add_dep: Callable[[str, str, str, str], None],
+    unresolved: List[str],
+) -> None:
+    section = ""
+    in_deps_list = False
+    for raw in content.splitlines():
+        line = raw.split("#", 1)[0].strip()
+        if not line:
+            continue
+        sec_match = re.match(r"^\[([^\]]+)\]$", line)
+        if sec_match:
+            section = sec_match.group(1).strip()
+            in_deps_list = False
+            continue
+        if section == "project" and re.match(r"^dependencies\s*=\s*\[", line):
+            in_deps_list = True
+            inline = line.split("[", 1)[1]
+            if "]" in inline:
+                inline = inline.split("]", 1)[0]
+                in_deps_list = False
+            for item in re.findall(r"""["']([^"']+)["']""", inline):
+                _parse_python_requirement(item, rel_p, add_dep, unresolved)
+            continue
+        if section == "project.optional-dependencies" and "=" in line and "[" in line:
+            in_deps_list = True
+            inline = line.split("[", 1)[1]
+            if "]" in inline:
+                inline = inline.split("]", 1)[0]
+                in_deps_list = False
+            for item in re.findall(r"""["']([^"']+)["']""", inline):
+                _parse_python_requirement(item, rel_p, add_dep, unresolved)
+            continue
+        if in_deps_list:
+            chunk = line.split("]", 1)[0] if "]" in line else line
+            for item in re.findall(r"""["']([^"']+)["']""", chunk):
+                _parse_python_requirement(item, rel_p, add_dep, unresolved)
+            if "]" in line:
+                in_deps_list = False
+            continue
+        if section == "tool.poetry.dependencies":
+            m_kv = re.match(r'^([A-Za-z0-9._\-]+)\s*=\s*["\']([^"\']+)["\']', line)
+            if m_kv:
+                pkg, spec = m_kv.group(1), m_kv.group(2).strip()
+                if pkg.lower() == "python":
+                    continue
+                if re.match(r"^[0-9][A-Za-z0-9._\-+!]*$", spec):
+                    add_dep(pkg, spec, "PyPI", rel_p)
+                else:
+                    unresolved.append(f"{rel_p}: {pkg} {spec}")
+
+
+def parse_manifests(
+    root_dir: Path,
+    unresolved_out: Optional[List[str]] = None,
+) -> Tuple[List[Tuple[str, str, str, str]], bool]:
     """Detect and parse dependency manifests across Python, Node, Java, Go, Ruby, PHP."""
     dependencies: List[Tuple[str, str, str, str]] = []
+    seen: Set[Tuple[str, str, str]] = set()
+    unresolved: List[str] = []
     manifest_found = False
 
-    # 1. requirements.txt
+    def add_dep(name: str, version: str, ecosystem: str, rel_p: str) -> None:
+        norm_name = _normalize_py_name(name) if ecosystem == "PyPI" else name
+        key = (norm_name, version, ecosystem)
+        if key not in seen:
+            seen.add(key)
+            dependencies.append((name, version, ecosystem, rel_p))
+
+    # 1a. requirements*.txt
     for req_file in root_dir.glob("**/requirements*.txt"):
         if should_skip_path(req_file, root_dir, set()):
             continue
         manifest_found = True
+        rel_p = str(req_file.relative_to(root_dir))
         try:
             for line in req_file.read_text(encoding="utf-8", errors="ignore").splitlines():
-                line = line.strip().split("#")[0].split(";")[0].strip()
-                match = re.match(r"^([a-zA-Z0-9_\-\.]+)\s*(?:==|>=|<=|~=|===|>|<)\s*([0-9\.]+)", line)
-                if match:
-                    rel_p = str(req_file.relative_to(root_dir))
-                    dependencies.append((match.group(1).strip(), match.group(2).strip(), "PyPI", rel_p))
+                _parse_python_requirement(line, rel_p, add_dep, unresolved)
+        except Exception:
+            pass
+
+    # 1b. pyproject.toml
+    for pyproject in root_dir.glob("**/pyproject.toml"):
+        if should_skip_path(pyproject, root_dir, set()):
+            continue
+        manifest_found = True
+        rel_p = str(pyproject.relative_to(root_dir))
+        try:
+            _parse_pyproject_toml(pyproject.read_text(encoding="utf-8", errors="ignore"), rel_p, add_dep, unresolved)
+        except Exception:
+            pass
+
+    # 1c. poetry.lock / uv.lock
+    for lock_name in ("poetry.lock", "uv.lock"):
+        for lock_file in root_dir.glob(f"**/{lock_name}"):
+            if should_skip_path(lock_file, root_dir, set()):
+                continue
+            manifest_found = True
+            rel_p = str(lock_file.relative_to(root_dir))
+            try:
+                _parse_toml_lock_packages(lock_file.read_text(encoding="utf-8", errors="ignore"), rel_p, add_dep)
+            except Exception:
+                pass
+
+    # 1d. Pipfile.lock
+    for pip_lock in root_dir.glob("**/Pipfile.lock"):
+        if should_skip_path(pip_lock, root_dir, set()):
+            continue
+        manifest_found = True
+        rel_p = str(pip_lock.relative_to(root_dir))
+        try:
+            data = json.loads(pip_lock.read_text(encoding="utf-8", errors="ignore"))
+            for section in ("default", "develop"):
+                pkgs = data.get(section, {})
+                if isinstance(pkgs, dict):
+                    for name, meta in pkgs.items():
+                        if isinstance(meta, dict):
+                            raw_ver = str(meta.get("version", "")).strip()
+                            if raw_ver.startswith(("==", "===")):
+                                ver = raw_ver.lstrip("=").strip()
+                                if ver:
+                                    add_dep(name, ver, "PyPI", rel_p)
         except Exception:
             pass
 
@@ -640,6 +812,9 @@ def parse_manifests(root_dir: Path) -> Tuple[List[Tuple[str, str, str, str]], bo
                     dependencies.append((name, clean_ver, "Packagist", str(comp_json.relative_to(root_dir))))
         except Exception:
             pass
+
+    if unresolved_out is not None:
+        unresolved_out.extend(unresolved)
 
     return dependencies, manifest_found
 
@@ -723,20 +898,24 @@ def run_local_scan(
     unsupported_found = sorted({
         p.name for p in files_to_scan if p.name in UNSUPPORTED_MANIFEST_NAMES
     })
-    dependencies, manifest_found = parse_manifests(base_dir)
+    unresolved: List[str] = []
+    dependencies, manifest_found = parse_manifests(base_dir, unresolved_out=unresolved)
     dep_status: Dict[str, Any] = {
         "status": "no_manifests",
         "checked": 0,
         "vulnerable": 0,
         "failed": 0,
         "invalid_responses": 0,
-        "unresolved": 0,
+        "unresolved": len(unresolved),
         "unsupported_manifests": unsupported_found,
         "errors": [],
     }
     if dependencies:
         findings.extend(query_osv_batch(dependencies, status_out=dep_status))
         dep_status["unsupported_manifests"] = unsupported_found
+        dep_status["unresolved"] = len(unresolved)
+        if dep_status["status"] == "clean" and unresolved:
+            dep_status["status"] = "incomplete"
     elif unsupported_found and not manifest_found:
         dep_status["status"] = "unsupported_manifest"
         findings.append(
