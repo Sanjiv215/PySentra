@@ -630,6 +630,56 @@ def test_10_osv_sends_minimal_metadata_and_offline_skips_network(
     )
 
 
+# ---------------------------------------------------------------------------
+# #11 Admin-path detection false positives
+# ---------------------------------------------------------------------------
+
+def test_11_admin_path_ignores_login_soft404_and_spa_fallback() -> None:
+    from pysentra.scanner import authz_checks
+
+    class StubCtx:
+        def __init__(self, responses: Dict[str, requests.Response]) -> None:
+            self.target = "http://demo.local"
+            self.test_app = False
+            self.auth_token = None
+            self.second_auth_token = None
+            self.responses = responses
+
+        def request(self, method: str, url: str, module: str, **kwargs: Any) -> requests.Response:
+            return self.responses.get(url, _make_response("not found", 404))
+
+    # Login page returning 200
+    login_ctx = StubCtx({
+        "http://demo.local/admin": _make_response(
+            '<form><input name="username"><input type="password" name="password"><button>Sign in</button></form>',
+            200,
+        ),
+    })
+    assert not any("admin path" in f.title.lower() for f in authz_checks.run(login_ctx))
+
+    # SPA catch-all returning identical HTML for /admin and unknown control path
+    spa_html = "<html><body><div id='root'></div><script src='/app.js'></script></body></html>"
+    spa_ctx = StubCtx({
+        "http://demo.local/admin": _make_response(spa_html, 200),
+        "http://demo.local/pysentra-nonexistent-check": _make_response(spa_html, 200),
+    })
+    assert not any("admin path" in f.title.lower() for f in authz_checks.run(spa_ctx))
+
+    # Soft-404 returning 200
+    soft404_ctx = StubCtx({
+        "http://demo.local/admin": _make_response("<h1>404 Page Not Found</h1>", 200),
+    })
+    assert not any("admin path" in f.title.lower() for f in authz_checks.run(soft404_ctx))
+
+    # Real unauthenticated admin panel IS still detected
+    real_ctx = StubCtx({
+        "http://demo.local/admin": _make_response("<h1>Admin Dashboard</h1><p>Manage users</p>", 200),
+        "http://demo.local/pysentra-nonexistent-check": _make_response("Not Found", 404),
+    })
+    assert any("admin path" in f.title.lower() for f in authz_checks.run(real_ctx))
+
+
+
 
 
 

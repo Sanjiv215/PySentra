@@ -134,17 +134,31 @@ def run(ctx: ContextProtocol) -> List[Finding]:
     r = get(ctx, "/admin", "authz")
     if r.status_code == 200:
         r_text = getattr(r, "text", "")
-        if r_text.strip():
-            out.append(
-                finding(
-                    "Authorization & Access Control",
-                    "Unauthenticated admin path accessible",
-                    "Forced browsing reached an admin endpoint without credentials.",
-                    "/admin",
-                    "High",
-                    "GET /admin HTTP/1.1",
-                    r_text[:500],
-                    "Require authentication and role checks for administration endpoints.",
+        lower = r_text.lower()
+        is_login = "<form" in lower and ('type="password"' in lower or "type='password'" in lower)
+        is_soft_404 = any(
+            marker in lower
+            for marker in ("page not found", "404 not found", "access denied", "unauthorized", "forbidden")
+        )
+        has_admin_marker = any(
+            marker in lower
+            for marker in ("admin", "administrator", "dashboard", "management", "control panel")
+        )
+        if r_text.strip() and not is_login and not is_soft_404 and has_admin_marker:
+            control = get(ctx, "/pysentra-nonexistent-check", "authz")
+            control_text = getattr(control, "text", "")
+            is_catchall = control.status_code == 200 and control_text.strip() == r_text.strip()
+            if not is_catchall:
+                out.append(
+                    finding(
+                        "Authorization & Access Control",
+                        "Unauthenticated admin path accessible",
+                        "Forced browsing reached an admin endpoint without credentials.",
+                        "/admin",
+                        "High",
+                        "GET /admin HTTP/1.1",
+                        r_text[:500],
+                        "Require authentication and role checks for administration endpoints.",
+                    )
                 )
-            )
     return out
