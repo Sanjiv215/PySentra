@@ -720,6 +720,43 @@ def test_12_reflection_ignores_json_plain_and_escaped_responses() -> None:
     assert any("Reflected input" in f.title for f in input_checks.run(html_ctx))
 
 
+# ---------------------------------------------------------------------------
+# #13 SQL error signature false positives
+# ---------------------------------------------------------------------------
+
+def test_13_sql_error_signatures_avoid_benign_text_and_detect_real_errors() -> None:
+    from pysentra.scanner import input_checks
+
+    class StubCtx:
+        def __init__(self, responses: Dict[str, requests.Response]) -> None:
+            self.target = "http://demo.local"
+            self.test_app = False
+            self.auth_token = None
+            self.second_auth_token = None
+            self.responses = responses
+
+        def request(self, method: str, url: str, module: str, **kwargs: Any) -> requests.Response:
+            return self.responses.get(url, _make_response("ok", 200, {"Content-Type": "text/plain"}))
+
+    # Normal JSON mentioning SQL/SQLite must NOT trigger
+    benign_body = json.dumps([{"id": 1, "bio": "SQL and SQLite developer, syntax error fixer"}])
+    benign_ctx = StubCtx({
+        "http://demo.local/api/v1/users": _make_response(benign_body, 200, {"Content-Type": "application/json"}),
+        "http://demo.local/api/v1/users?sort='": _make_response(benign_body, 200, {"Content-Type": "application/json"}),
+    })
+    assert not any("SQL error" in f.title for f in input_checks.run(benign_ctx))
+
+    # Real SQLite error introduced by quote probe MUST trigger
+    err_ctx = StubCtx({
+        "http://demo.local/api/v1/users": _make_response("[]", 200, {"Content-Type": "application/json"}),
+        "http://demo.local/api/v1/users?sort='": _make_response(
+            'sqlite3.OperationalError: near "\'": syntax error', 500, {"Content-Type": "text/plain"}
+        ),
+    })
+    assert any("SQL error" in f.title for f in input_checks.run(err_ctx))
+
+
+
 
 
 
