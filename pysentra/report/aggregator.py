@@ -105,7 +105,7 @@ def write_report(
 
     env = Environment(
         loader=PackageLoader("pysentra", "report/templates"),
-        autoescape=select_autoescape(),
+        autoescape=select_autoescape(enabled_extensions=("html", "htm", "xml", "html.j2")),
     )
     template = env.get_template("report.html.j2")
     _atomic_write_private(target_dir / "report.html", template.render(**data))
