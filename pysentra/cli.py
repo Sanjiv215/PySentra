@@ -9,8 +9,8 @@ from pathlib import Path
 from typing import List, Optional
 
 from rich.console import Console
-from rich.progress import Progress
 from rich.markup import escape
+from rich.progress import Progress
 
 from pysentra.dashboard.server import find_free_port, serve
 from pysentra.redact import redact_url

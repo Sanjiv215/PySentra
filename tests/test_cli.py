@@ -79,7 +79,9 @@ def test_validate_target_rejects_malformed_authority(target: str) -> None:
         validate_target(target)
 
 
-def test_scan_banner_never_displays_url_query_secret(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[Any], tmp_path: Path) -> None:
+def test_scan_banner_never_displays_url_query_secret(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[Any], tmp_path: Path
+) -> None:
     from pysentra.cli import main
 
     target = "https://example.test/?token=synthetic-private-value"

@@ -74,3 +74,18 @@ def test_redaction_normalizes_camel_and_hyphenated_key_names() -> None:
     assert "synthetic-value" not in redact_url("https://example.test/?client-secret=synthetic-value")
     assert "synthetic-value" not in redact_url("https://example.test/#refreshToken=synthetic-value")
     assert '"displayName": "Fixture"' in redact_api_body('{"displayName":"Fixture"}')
+
+
+def test_programmatic_scope_guard_rejects_embedded_credentials() -> None:
+    import pytest
+
+    from pysentra.scanner.runner import ScanContext
+
+    with pytest.raises(ValueError, match="Embedded URL credentials"):
+        ScanContext("https://user:fixture@example.test", rate_limit=5)
+    context = ScanContext("https://example.test/?token=synthetic-private-value", rate_limit=5)
+    with pytest.raises(ValueError, match="Embedded URL credentials"):
+        context.request("GET", "https://user:fixture@example.test/", "api")
+    with pytest.raises(ValueError, match="Out-of-scope") as error:
+        context.request("GET", "https://other.test/", "api")
+    assert "synthetic-private-value" not in str(error.value)

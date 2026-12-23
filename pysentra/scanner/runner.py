@@ -12,6 +12,7 @@ from urllib.parse import urlsplit
 import requests
 
 from pysentra.audit.logger import AuditLogger
+from pysentra.redact import redact_text, redact_url
 from pysentra.report.aggregator import write_report
 from pysentra.report.models import Finding
 
@@ -53,6 +54,10 @@ def _url_origin(url: str) -> Tuple[str, str, int]:
     parsed = urlsplit(url)
     scheme = parsed.scheme.lower()
     host = (parsed.hostname or "").lower()
+    if scheme not in ("http", "https") or not host:
+        raise ValueError("Invalid HTTP(S) URL origin")
+    if parsed.username is not None or parsed.password is not None:
+        raise ValueError("Embedded URL credentials are not permitted")
     port = parsed.port if parsed.port is not None else (443 if scheme == "https" else 80)
     return scheme, host, port
 
@@ -70,6 +75,7 @@ class ScanContext:
     ) -> None:
         if not math.isfinite(rate_limit) or rate_limit <= 0:
             raise ValueError(f"rate_limit must be a finite positive number, got {rate_limit!r}")
+        _url_origin(target)
         self.target = target.rstrip("/")
         self.interval = 1.0 / rate_limit
         self.last = 0.0
@@ -89,7 +95,7 @@ class ScanContext:
     def request(self, method: str, url: str, module: str, **kwargs: Any) -> Any:
         """Issue a scope-restricted, rate-limited, and logged HTTP request."""
         if _url_origin(url) != _url_origin(self.target):
-            raise ValueError(f"Out-of-scope request blocked for URL outside target origin: {self.target}")
+            raise ValueError(f"Out-of-scope request blocked for URL outside target origin: {redact_url(self.target)}")
         kwargs["allow_redirects"] = False
         wait = self.interval - (time.monotonic() - self.last)
         if wait > 0:
@@ -99,7 +105,7 @@ class ScanContext:
         try:
             return self.session.request(method, url, timeout=8, **kwargs)
         except requests.RequestException as e:
-            return FailedResponse(str(e))
+            return FailedResponse(redact_text(str(e)))
 
 
 def is_url(target: str) -> bool:

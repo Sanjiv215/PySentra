@@ -1,9 +1,11 @@
 """Tests for universal local code scanning and zero-login dashboard."""
 
 import json
+import socket
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -92,7 +94,10 @@ def test_subprocess_local_scan_integration(tmp_path: Path) -> None:
     (project_dir / "index.js").write_text("const code = req.query.c; eval(code);\n")
     (project_dir / "requirements.txt").write_text("urllib3==1.26.4\n")
 
-    port = 8799
+    # Select a temporary loopback port rather than assuming 8799 is available.
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
     cmd = [
         sys.executable,
         "-m",
@@ -101,16 +106,29 @@ def test_subprocess_local_scan_integration(tmp_path: Path) -> None:
         str(project_dir),
         "--i-am-authorized",
         "--no-open",
+        "--offline",
         "--port",
         str(port),
     ]
 
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    time.sleep(2.5)
-
     try:
+        # Poll readiness with a bounded timeout, not an arbitrary startup sleep.
+        deadline = time.monotonic() + 10
+        url = f"http://127.0.0.1:{port}/"
+        while True:
+            if proc.poll() is not None:
+                raise AssertionError("Dashboard subprocess exited before readiness")
+            try:
+                with urllib.request.urlopen(url, timeout=1):
+                    break
+            except (urllib.error.URLError, TimeoutError):
+                if time.monotonic() >= deadline:
+                    raise AssertionError("Dashboard subprocess did not become ready") from None
+                time.sleep(0.1)
+
         # Check that dashboard started and is serving 200 on / without login
-        with urllib.request.urlopen(f"http://127.0.0.1:{port}/") as resp:
+        with urllib.request.urlopen(url, timeout=2) as resp:
             assert resp.status == 200
             html = resp.read().decode("utf-8")
             assert "pysentra dashboard" in html
