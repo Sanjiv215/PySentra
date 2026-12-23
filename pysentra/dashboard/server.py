@@ -65,7 +65,9 @@ def create_app(report_dir: Union[Path, str]) -> Flask:
 
 def find_free_port(host: str, starting_port: int) -> int:
     """Find the starting port if available, or the next available ephemeral port."""
-    for p in range(starting_port, starting_port + 50):
+    if not 1 <= starting_port <= 65535:
+        raise ValueError("Starting port must be between 1 and 65535.")
+    for p in range(starting_port, min(starting_port + 50, 65536)):
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
             s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             try:

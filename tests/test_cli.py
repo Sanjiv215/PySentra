@@ -90,3 +90,31 @@ def test_scan_banner_never_displays_url_query_secret(monkeypatch: pytest.MonkeyP
     output = capsys.readouterr().out
     assert "synthetic-private-value" not in output
     assert "[REDACTED]" in output
+
+
+def test_free_port_falls_back_after_last_legal_port(monkeypatch: pytest.MonkeyPatch) -> None:
+    from pysentra.dashboard.server import find_free_port
+
+    attempts = []
+
+    class DummySocket:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def setsockopt(self, *args):
+            pass
+
+        def bind(self, addr):
+            attempts.append(addr[1])
+            if addr[1] != 0:
+                raise OSError("busy")
+
+        def getsockname(self):
+            return ("127.0.0.1", 43210)
+
+    monkeypatch.setattr("pysentra.dashboard.server.socket.socket", lambda *args: DummySocket())
+    assert find_free_port("127.0.0.1", 65535) == 43210
+    assert attempts == [65535, 0]
