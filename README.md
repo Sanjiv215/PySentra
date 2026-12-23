@@ -55,7 +55,7 @@ Then scan it from the project root:
 pysentra scan http://localhost:5000 --i-am-authorized --target-is-test-app
 ```
 
-Both modes generate `report.json` and a printable `report.html` under `pysentra-reports/<timestamp>/` and start the live dashboard at `http://127.0.0.1:8765` (no login or auth required).
+Both modes generate `report.json` and `report.html` in a new timestamp-and-random-suffix subdirectory of `pysentra-reports/` in the current working directory. Each scan gets its own report directory. The dashboard normally uses `http://127.0.0.1:8765` (no login); if that port is occupied, open the actual URL printed in the terminal.
 
 ## Dashboard
 
