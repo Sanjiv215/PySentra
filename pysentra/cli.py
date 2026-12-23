@@ -27,15 +27,20 @@ def validate_target(target_str: Optional[str]) -> str:
     if not target_str or target_str == ".":
         return "."
     if target_str.startswith("http://") or target_str.startswith("https://"):
-        parsed = urllib.parse.urlparse(target_str)
-        if parsed.username or parsed.password:
+        try:
+            parsed = urllib.parse.urlparse(target_str)
+            # Accessing port also validates its syntax and legal range.
+            port = parsed.port
+        except ValueError as exc:
+            raise argparse.ArgumentTypeError("Invalid target URL host or port.") from exc
+        if parsed.username is not None or parsed.password is not None:
             raise argparse.ArgumentTypeError(
                 "Target URL must not contain embedded credentials."
             )
-        if parsed.scheme in ("http", "https") and parsed.hostname:
+        if parsed.scheme in ("http", "https") and parsed.hostname and port != 0:
             return target_str
         raise argparse.ArgumentTypeError(
-            f"Invalid target URL '{target_str}'. Target must be a well-formed URL starting with 'http://' or 'https://'."
+            "Invalid target URL. Target must be a well-formed URL starting with 'http://' or 'https://'."
         )
     path = Path(target_str)
     if not path.exists():

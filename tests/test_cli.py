@@ -66,3 +66,14 @@ def test_version_flag(capsys: pytest.CaptureFixture[Any]) -> None:
     assert exc.value.code == 0
     captured = capsys.readouterr()
     assert "pysentra" in captured.out or "pysentra" in captured.err
+
+
+@pytest.mark.parametrize("target", [
+    "https://example.test:abc/", "https://example.test:65536/",
+    "https://example.test:0/", "http://[bad-ipv6/", "https://@example.test/",
+])
+def test_validate_target_rejects_malformed_authority(target: str) -> None:
+    import argparse
+
+    with pytest.raises(argparse.ArgumentTypeError):
+        validate_target(target)
