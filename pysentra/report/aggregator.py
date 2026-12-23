@@ -9,15 +9,13 @@ from typing import Any, Dict, Sequence, Union
 
 from jinja2 import Environment, PackageLoader, select_autoescape
 
-from pysentra.redact import redact_api_body, redact_text, redact_url
+from pysentra.redact import redact_api_body, redact_json_obj, redact_url
 from pysentra.report.models import Finding
 
 
 def _sanitize_finding(f: Finding) -> Dict[str, Any]:
-    item = f.to_dict()
-    item["description"] = redact_text(item.get("description", ""))
-    item["poc_request"] = redact_text(item.get("poc_request", ""))
-    item["poc_response_snippet"] = redact_api_body(item.get("poc_response_snippet", ""))
+    item: Dict[str, Any] = redact_json_obj(f.to_dict())
+    item["poc_response_snippet"] = redact_api_body(f.poc_response_snippet)
     return item
 
 

@@ -26,3 +26,20 @@ def test_standalone_report_escapes_untrusted_markup(tmp_path: Path) -> None:
     html = (tmp_path / "report.html").read_text()
     assert marker not in html
     assert "&lt;img" in html
+
+
+def test_report_redacts_all_finding_text_fields(tmp_path: Path) -> None:
+    secret = "ghp_" + "A" * 36
+    fields = {
+        "title": secret, "scope_area": secret, "description": secret,
+        "affected_component": secret, "business_impact": secret, "remediation": secret,
+    }
+    finding = make_finding(**fields)
+    finding.steps_to_reproduce = [secret]
+    report = write_report(tmp_path, "fixture", [finding], [])
+    assert secret not in (tmp_path / "report.json").read_text()
+    assert secret not in (tmp_path / "report.html").read_text()
+    for field in fields:
+        assert report["findings"][0][field] == "[REDACTED]"
+    assert report["findings"][0]["steps_to_reproduce"] == ["[REDACTED]"]
+    assert finding.title == secret  # Export must not mutate source findings.
