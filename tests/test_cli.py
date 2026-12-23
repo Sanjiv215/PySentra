@@ -77,3 +77,16 @@ def test_validate_target_rejects_malformed_authority(target: str) -> None:
 
     with pytest.raises(argparse.ArgumentTypeError):
         validate_target(target)
+
+
+def test_scan_banner_never_displays_url_query_secret(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[Any], tmp_path: Path) -> None:
+    from pysentra.cli import main
+
+    target = "https://example.test/?token=synthetic-private-value"
+    monkeypatch.setattr("pysentra.cli.run_scan", lambda *args, **kwargs: ([], tmp_path, {}))
+    monkeypatch.setattr("pysentra.cli.find_free_port", lambda *args: 8765)
+    monkeypatch.setattr("pysentra.cli.serve", lambda *args, **kwargs: None)
+    main(["scan", target, "--i-am-authorized", "--no-open"])
+    output = capsys.readouterr().out
+    assert "synthetic-private-value" not in output
+    assert "[REDACTED]" in output

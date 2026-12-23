@@ -10,8 +10,10 @@ from typing import List, Optional
 
 from rich.console import Console
 from rich.progress import Progress
+from rich.markup import escape
 
 from pysentra.dashboard.server import find_free_port, serve
+from pysentra.redact import redact_url
 from pysentra.scanner.runner import is_url, run_scan
 
 try:
@@ -176,11 +178,12 @@ def main(argv: Optional[List[str]] = None) -> None:
     console = Console()
     if target_is_url:
         console.print(
-            f"[bold cyan]pysentra[/] scanning web URL {args.target} at no more than {args.rate_limit} requests/sec"
+            f"[bold cyan]pysentra[/] scanning web URL {escape(redact_url(args.target))} "
+            f"at no more than {args.rate_limit} requests/sec"
         )
     else:
         resolved_path = str(Path(args.target).resolve())
-        console.print(f"[bold cyan]pysentra[/] scanning local path: {resolved_path}")
+        console.print(f"[bold cyan]pysentra[/] scanning local path: {escape(resolved_path)}")
 
     with Progress() as progress:
         task = progress.add_task("Running checks", total=None if not target_is_url else len(selected))
@@ -201,7 +204,7 @@ def main(argv: Optional[List[str]] = None) -> None:
             offline=args.offline,
         )
 
-    console.print(f"[bold green]Completed:[/] {len(findings)} findings. Reports: {directory}")
+    console.print(f"[bold green]Completed:[/] {len(findings)} findings. Reports: {escape(str(directory))}")
 
     actual_port = find_free_port(args.bind, args.port)
     if actual_port != args.port:
