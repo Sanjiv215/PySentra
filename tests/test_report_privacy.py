@@ -43,3 +43,16 @@ def test_report_redacts_all_finding_text_fields(tmp_path: Path) -> None:
         assert report["findings"][0][field] == "[REDACTED]"
     assert report["findings"][0]["steps_to_reproduce"] == ["[REDACTED]"]
     assert finding.title == secret  # Export must not mutate source findings.
+
+
+def test_report_redacts_nested_metadata_without_mutating_inputs(tmp_path: Path) -> None:
+    marker = "fixture-private-value"
+    audit = [{"url": "https://example.test/", "details": {"password": marker}}]
+    notes = [{"details": {"access_token": marker}}]
+    dep = {"status": "offline", "checked": 0, "failed": 0, "unresolved": 0, "secret": marker}
+    report = write_report(tmp_path, "fixture", [], audit, assessment_notes=notes, dependency_status=dep)
+    assert report["audit_log"][0]["details"]["password"] == "[REDACTED]"
+    assert report["assessment_notes"][0]["details"]["access_token"] == "[REDACTED]"
+    assert report["dependency_status"]["secret"] == "[REDACTED]"
+    assert marker not in (tmp_path / "report.json").read_text()
+    assert audit[0]["details"]["password"] == marker

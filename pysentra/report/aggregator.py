@@ -20,7 +20,7 @@ def _sanitize_finding(f: Finding) -> Dict[str, Any]:
 
 
 def _sanitize_audit_entry(entry: Dict[str, Any]) -> Dict[str, Any]:
-    cleaned = dict(entry)
+    cleaned: Dict[str, Any] = redact_json_obj(entry)
     if "url" in cleaned and isinstance(cleaned["url"], str):
         cleaned["url"] = redact_url(cleaned["url"])
     return cleaned
@@ -94,10 +94,10 @@ def write_report(
         "counts": counts,
         "findings": [_sanitize_finding(f) for f in findings],
         "audit_log": [_sanitize_audit_entry(e) for e in audit_entries],
-        "assessment_notes": list(assessment_notes or []),
+        "assessment_notes": redact_json_obj(list(assessment_notes or [])),
     }
     if dependency_status is not None:
-        data["dependency_status"] = dict(dependency_status)
+        data["dependency_status"] = redact_json_obj(dict(dependency_status))
 
     _atomic_write_private(target_dir / "report.json", json.dumps(data, indent=2))
 
