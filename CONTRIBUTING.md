@@ -31,6 +31,8 @@ When contributing, ensure you preserve the core safeguards: **explicit authoriza
 
 ## Code Quality & Testing
 
+Keep regression tests reproducible and private: use synthetic files in pytest `tmp_path`, mock outbound HTTP calls (including OSV.dev), and avoid real credentials, reports, or external assessment targets. For dependency coverage regressions, assert the reported status and request count as well as findings. See `tests/test_audit_remediation.py` for existing examples.
+
 Before submitting a pull request, run the test and quality suite:
 
 ```sh
