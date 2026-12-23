@@ -8,7 +8,7 @@ Local-first security scanner for web applications (DAST) and universal local cod
 
 ## Privacy
 
-Dependency vulnerability checks send the package name, ecosystem, and version to OSV.dev. They do not send manifest contents, local paths, or scan reports. Web scans also make requests to the target you specify. PySentra does not collect telemetry or analytics.
+Dependency vulnerability checks send the package name, ecosystem, and version to OSV.dev. They do not send manifest contents, local paths, or scan reports. Web scans also make requests to the target you specify. PySentra does not collect telemetry or analytics. For a local code scan that must not send dependency metadata, use `pysentra scan . --offline`. This skips OSV.dev requests, not web-target requests. Review `dependency_status` in the report: `offline`, `unavailable`, `invalid_response`, `incomplete`, and `unsupported_manifest` are not evidence that dependencies are vulnerability-free.
 
 Scan reports, logs, and artifacts are stored locally in `pysentra-reports/`. Reports can contain sensitive findings from your codebase, so review or redact them before sharing.
 
