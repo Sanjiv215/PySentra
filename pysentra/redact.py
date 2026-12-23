@@ -59,6 +59,15 @@ _SENSITIVE_JSON_KEYS = frozenset({
     "ssn",
 })
 
+
+def _canonical_key(key: str) -> str:
+    """Normalize common camelCase, snake_case and kebab-case key spellings."""
+    return key.lower().replace("_", "").replace("-", "")
+
+
+_QUERY_KEY_FORMS = frozenset(_canonical_key(key) for key in _SENSITIVE_QUERY_KEYS)
+_JSON_KEY_FORMS = frozenset(_canonical_key(key) for key in _SENSITIVE_JSON_KEYS)
+
 _COOKIE_ATTRS = frozenset({
     "httponly",
     "secure",
@@ -120,7 +129,7 @@ def redact_url(url: str) -> str:
     if query:
         pairs = parse_qsl(query, keep_blank_values=True)
         redacted_pairs = [
-            (k, REDACTED if k.lower() in _SENSITIVE_QUERY_KEYS and v else v)
+            (k, REDACTED if _canonical_key(k) in _QUERY_KEY_FORMS and v else v)
             for k, v in pairs
         ]
         query = urlencode(redacted_pairs, safe="[]")
@@ -129,9 +138,9 @@ def redact_url(url: str) -> str:
     # OAuth implicit-flow response parameters can be present in a URL fragment.
     if "=" in fragment:
         pairs = parse_qsl(fragment, keep_blank_values=True)
-        if any(k.lower() in _SENSITIVE_QUERY_KEYS for k, _ in pairs):
+        if any(_canonical_key(k) in _QUERY_KEY_FORMS for k, _ in pairs):
             fragment = urlencode(
-                [(k, REDACTED if k.lower() in _SENSITIVE_QUERY_KEYS and v else v) for k, v in pairs],
+                [(k, REDACTED if _canonical_key(k) in _QUERY_KEY_FORMS and v else v) for k, v in pairs],
                 safe="[]",
             )
     return urlunsplit((parsed.scheme, netloc, parsed.path, query, fragment))
@@ -177,9 +186,9 @@ def redact_json_obj(obj: Any) -> Any:
         result = {}
         for k, v in obj.items():
             key_str = str(k)
-            if key_str.lower() == "set-cookie" and isinstance(v, str):
+            if _canonical_key(key_str) == "setcookie" and isinstance(v, str):
                 result[k] = redact_cookie_header(v)
-            elif key_str.lower() in _SENSITIVE_JSON_KEYS:
+            elif _canonical_key(key_str) in _JSON_KEY_FORMS:
                 result[k] = REDACTED
             else:
                 result[k] = redact_json_obj(v)

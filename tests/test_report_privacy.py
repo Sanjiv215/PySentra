@@ -65,3 +65,12 @@ def test_redact_url_handles_token_bearing_fragments() -> None:
     assert redact_url(raw) == "https://example.test/callback#access_token=[REDACTED]&state=fixture"
     assert redact_url("https://example.test/#section") == "https://example.test/#section"
     assert redact_url("https://example.test/#page=2") == "https://example.test/#page=2"
+
+
+def test_redaction_normalizes_camel_and_hyphenated_key_names() -> None:
+    from pysentra.redact import redact_api_body, redact_url
+
+    assert "synthetic-value" not in redact_api_body('{"accessToken":"synthetic-value"}')
+    assert "synthetic-value" not in redact_url("https://example.test/?client-secret=synthetic-value")
+    assert "synthetic-value" not in redact_url("https://example.test/#refreshToken=synthetic-value")
+    assert '"displayName": "Fixture"' in redact_api_body('{"displayName":"Fixture"}')
