@@ -56,3 +56,12 @@ def test_report_redacts_nested_metadata_without_mutating_inputs(tmp_path: Path) 
     assert report["dependency_status"]["secret"] == "[REDACTED]"
     assert marker not in (tmp_path / "report.json").read_text()
     assert audit[0]["details"]["password"] == marker
+
+
+def test_redact_url_handles_token_bearing_fragments() -> None:
+    from pysentra.redact import redact_url
+
+    raw = "https://example.test/callback#access_token=synthetic-value&state=fixture"
+    assert redact_url(raw) == "https://example.test/callback#access_token=[REDACTED]&state=fixture"
+    assert redact_url("https://example.test/#section") == "https://example.test/#section"
+    assert redact_url("https://example.test/#page=2") == "https://example.test/#page=2"

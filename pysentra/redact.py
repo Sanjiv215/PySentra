@@ -104,7 +104,7 @@ def redact_url(url: str) -> str:
     except ValueError:
         return redact_text(url)
 
-    if not parsed.scheme and not parsed.netloc and not parsed.query:
+    if not parsed.scheme and not parsed.netloc and not parsed.query and not parsed.fragment:
         return url
 
     netloc = parsed.netloc
@@ -125,7 +125,16 @@ def redact_url(url: str) -> str:
         ]
         query = urlencode(redacted_pairs, safe="[]")
 
-    return urlunsplit((parsed.scheme, netloc, parsed.path, query, parsed.fragment))
+    fragment = parsed.fragment
+    # OAuth implicit-flow response parameters can be present in a URL fragment.
+    if "=" in fragment:
+        pairs = parse_qsl(fragment, keep_blank_values=True)
+        if any(k.lower() in _SENSITIVE_QUERY_KEYS for k, _ in pairs):
+            fragment = urlencode(
+                [(k, REDACTED if k.lower() in _SENSITIVE_QUERY_KEYS and v else v) for k, v in pairs],
+                safe="[]",
+            )
+    return urlunsplit((parsed.scheme, netloc, parsed.path, query, fragment))
 
 
 def redact_cookie_header(header_value: str) -> str:
