@@ -32,3 +32,12 @@ def test_text_url_key_variants_are_redacted():
     assert value not in redact_text(f"request /?client-secret={value}")
     assert value not in redact_text(f"request /?access%5Ftoken={value}")
     assert redact_text("request /?displayName=Fixture") == "request /?displayName=Fixture"
+
+
+def test_url_userinfo_is_not_exposed():
+    from pysentra.redact import redact_text, redact_url
+
+    raw = "https://fixture-user:fixture-password@example.test/"
+    assert redact_url(raw) == "https://[REDACTED]@example.test/"
+    assert redact_text(f"request {raw}") == "request https://[REDACTED]@example.test/"
+    assert redact_url("https://fixture-user@example.test/") == "https://[REDACTED]@example.test/"

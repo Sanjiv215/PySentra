@@ -114,12 +114,8 @@ def redact_url(url: str) -> str:
 
     netloc = parsed.netloc
     if "@" in netloc:
-        userinfo, hostport = netloc.rsplit("@", 1)
-        if ":" in userinfo:
-            user, _ = userinfo.split(":", 1)
-            netloc = f"{user}:{REDACTED}@{hostport}"
-        else:
-            netloc = f"{REDACTED}@{hostport}"
+        _, hostport = netloc.rsplit("@", 1)
+        netloc = f"{REDACTED}@{hostport}"
 
     query = parsed.query
     if query:
@@ -222,7 +218,7 @@ def redact_text(text: str) -> str:
     out = _SET_COOKIE_DICT_RE.sub(lambda m: f"{m.group(1)}{redact_cookie_header(m.group(2))}{m.group(3)}", out)
     out = _AUTH_HEADER_RE.sub(lambda m: f"{m.group(1)}{REDACTED}", out)
     out = _BEARER_RE.sub(lambda m: f"{m.group(1)}{REDACTED}", out)
-    out = _URI_CREDS_RE.sub(lambda m: f"{m.group(1)}{m.group(2)}:{REDACTED}@", out)
+    out = _URI_CREDS_RE.sub(lambda m: f"{m.group(1)}{REDACTED}@", out)
     out = _AWS_KEY_RE.sub(REDACTED, out)
     out = _GCP_KEY_RE.sub(REDACTED, out)
     out = _STRIPE_KEY_RE.sub(REDACTED, out)
