@@ -69,3 +69,20 @@ def test_request_safety_settings_are_enforced(monkeypatch):
     monkeypatch.setattr(ctx.session, "request", fake_request)
     assert ctx.request("GET", ctx.target, "api", timeout=100, allow_redirects=True) == "fixture"
     assert captured == {"timeout": 8, "allow_redirects": False}
+
+
+def test_module_selection_is_validated_and_unique(monkeypatch, tmp_path):
+    import pytest
+
+    from pysentra.scanner import runner
+
+    invocations = []
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(runner.MODULES["auth"], "run", lambda ctx: invocations.append(ctx.target) or [])
+    with pytest.raises(ValueError):
+        runner.run_scan("https://fixture.test", ["unknown"])
+    with pytest.raises(ValueError):
+        runner.run_scan("https://fixture.test", [])
+    _, _, report = runner.run_scan("https://fixture.test", ["auth", "auth"])
+    assert invocations == ["https://fixture.test"]
+    assert report["active_modules"] == ["auth"]

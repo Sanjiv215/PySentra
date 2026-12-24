@@ -158,12 +158,13 @@ def run_scan(
 
     if is_url(target):
         scan_mode = "Web Application Assessment"
-        active_modules = list(selected)
+        active_modules = list(dict.fromkeys(selected))
+        if not active_modules or any(name not in MODULES for name in active_modules):
+            raise ValueError("Select at least one valid web scan module")
         ctx = ScanContext(target, rate_limit, test_app, auth_token, second_auth_token)
-        for name in selected:
-            if name in MODULES:
-                progress(name)
-                findings.extend(MODULES[name].run(ctx))
+        for name in active_modules:
+            progress(name)
+            findings.extend(MODULES[name].run(ctx))
         if "api" in selected or "client" in selected:
             findings.extend(cors_checks.run(ctx))
         audit_entries = ctx.audit.entries

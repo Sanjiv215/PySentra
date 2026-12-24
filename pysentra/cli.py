@@ -170,7 +170,7 @@ def main(argv: Optional[List[str]] = None) -> None:
         if not confirmed:
             parser.error("refusing to scan without authorization confirmation")
 
-    selected = [x.strip() for x in args.modules.split(",") if x.strip()]
+    selected = list(dict.fromkeys(x.strip() for x in args.modules.split(",") if x.strip()))
     invalid_modules = set(selected) - set(VALID_MODULES)
     if invalid_modules:
         parser.error("unknown modules: " + ", ".join(sorted(invalid_modules)))
