@@ -528,7 +528,16 @@ def query_osv_batch(
                     continue
                 vuln_id = vuln.get("id", "VULN")
                 summary = vuln.get("summary") or vuln.get("details") or "Known security vulnerability"
-                aliases = ", ".join(vuln.get("aliases", []))
+                raw_aliases = vuln.get("aliases", [])
+                if (
+                    not isinstance(vuln_id, str)
+                    or not isinstance(summary, str)
+                    or not isinstance(raw_aliases, list)
+                    or not all(isinstance(alias, str) for alias in raw_aliases)
+                ):
+                    stats["invalid_responses"] += 1
+                    continue
+                aliases = ", ".join(raw_aliases)
                 if aliases:
                     summary += f" ({aliases})"
                 stats["vulnerable"] += 1

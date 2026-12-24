@@ -105,3 +105,31 @@ def test_osv_does_not_follow_redirects(monkeypatch):
     status = {}
     assert query_osv_batch([("fixture", "1.0", "PyPI", "requirements.txt")], status) == []
     assert status["status"] == "unavailable"
+
+
+def test_osv_malformed_entry_is_reported_and_valid_entry_survives(monkeypatch):
+    import json
+
+    import requests
+
+    from pysentra.scanner.code_checks import query_osv_batch
+
+    def mock_post(self, url, **kwargs):
+        response = requests.Response()
+        response.status_code = 200
+        response._content = json.dumps({
+            "vulns": [
+                {"id": "bad", "aliases": None},
+                {"id": "bad2", "summary": 4},
+                {"id": "GOOD-FIXTURE", "summary": "Fixture vulnerability", "aliases": []},
+            ],
+        }).encode()
+        return response
+
+    monkeypatch.setattr(requests.Session, "post", mock_post)
+    status = {}
+    result = query_osv_batch([("fixture", "1.0", "PyPI", "requirements.txt")], status)
+    assert len(result) == 1
+    assert "GOOD-FIXTURE" in result[0].title
+    assert status["status"] == "incomplete"
+    assert status["invalid_responses"] == 2
