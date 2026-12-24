@@ -162,11 +162,14 @@ def run_scan(
         if not active_modules or any(name not in MODULES for name in active_modules):
             raise ValueError("Select at least one valid web scan module")
         ctx = ScanContext(target, rate_limit, test_app, auth_token, second_auth_token)
-        for name in active_modules:
-            progress(name)
-            findings.extend(MODULES[name].run(ctx))
-        if "api" in selected or "client" in selected:
-            findings.extend(cors_checks.run(ctx))
+        try:
+            for name in active_modules:
+                progress(name)
+                findings.extend(MODULES[name].run(ctx))
+            if "api" in selected or "client" in selected:
+                findings.extend(cors_checks.run(ctx))
+        finally:
+            ctx.session.close()
         audit_entries = ctx.audit.entries
         assessment_notes = ctx.assessment_notes
     else:

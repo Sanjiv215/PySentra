@@ -133,3 +133,22 @@ def test_osv_malformed_entry_is_reported_and_valid_entry_survives(monkeypatch):
     assert "GOOD-FIXTURE" in result[0].title
     assert status["status"] == "incomplete"
     assert status["invalid_responses"] == 2
+
+
+def test_run_scan_closes_session_on_module_error(monkeypatch, tmp_path):
+    import pytest
+    import requests
+
+    from pysentra.scanner import runner
+
+    closed = []
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(requests.Session, "close", lambda self: closed.append(self))
+
+    def fail(ctx):
+        raise RuntimeError("fixture failure")
+
+    monkeypatch.setattr(runner.MODULES["auth"], "run", fail)
+    with pytest.raises(RuntimeError, match="fixture failure"):
+        runner.run_scan("https://fixture.test", ["auth"])
+    assert len(closed) == 1
