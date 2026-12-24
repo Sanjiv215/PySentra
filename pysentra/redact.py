@@ -3,7 +3,7 @@
 import json
 import re
 from typing import Any
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, unquote_plus, urlencode, urlsplit, urlunsplit
 
 REDACTED = "[REDACTED]"
 
@@ -96,11 +96,7 @@ _QUOTED_ASSIGN_RE = re.compile(
     r"""client[_-]?secret|private[_-]?key|password_hash|password|passwd|pwd|secret|token|email|ssn)"""
     r"""(\s*['"]?\s*[:=]\s*['"])([^'"]+)(['"])"""
 )
-_QUERY_SECRET_RE = re.compile(
-    r"(?i)([?&](?:token|access_token|auth_token|refresh_token|id_token|api_key|apikey|key|secret|"
-    r"secret_key|client_secret|password|passwd|pwd|auth|authorization|session|sessionid|sid|"
-    r"cookie|jwt|code|sig|signature|credential|credentials)=)([^&\s'\"#]+)"
-)
+_QUERY_SECRET_RE = re.compile(r"""([?&#]([A-Za-z0-9_%+.-]+)=)([^&\s'"#]+)""")
 _SET_COOKIE_DICT_RE = re.compile(r"""(?i)(['"]set-cookie['"]\s*:\s*['"])([^'"]+)(['"])""")
 
 
@@ -231,7 +227,13 @@ def redact_text(text: str) -> str:
     out = _GCP_KEY_RE.sub(REDACTED, out)
     out = _STRIPE_KEY_RE.sub(REDACTED, out)
     out = _GITHUB_TOKEN_RE.sub(REDACTED, out)
-    out = _QUERY_SECRET_RE.sub(lambda m: f"{m.group(1)}{REDACTED}", out)
+    out = _QUERY_SECRET_RE.sub(
+        lambda m: (
+            f"{m.group(1)}{REDACTED}"
+            if _canonical_key(unquote_plus(m.group(2))) in _QUERY_KEY_FORMS else m.group(0)
+        ),
+        out,
+    )
     out = _QUOTED_ASSIGN_RE.sub(
         lambda m: m.group(0) if m.group(3) == REDACTED else f"{m.group(1)}{m.group(2)}{REDACTED}{m.group(4)}",
         out,

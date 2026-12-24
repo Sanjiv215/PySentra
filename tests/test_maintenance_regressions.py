@@ -21,3 +21,14 @@ def test_tuple_metadata_redaction():
     cleaned = redact_json_obj({"records": original})
     assert cleaned["records"] == [{"password": "[REDACTED]"}, "Bearer [REDACTED]"]
     assert original[0]["password"] == "fixture-secret-value"
+
+
+def test_text_url_key_variants_are_redacted():
+    from pysentra.redact import redact_text
+
+    value = "fixture-private-value"
+    text = f"redirect=https://example.test/callback#refreshToken={value}&next=done"
+    assert redact_text(text) == "redirect=https://example.test/callback#refreshToken=[REDACTED]&next=done"
+    assert value not in redact_text(f"request /?client-secret={value}")
+    assert value not in redact_text(f"request /?access%5Ftoken={value}")
+    assert redact_text("request /?displayName=Fixture") == "request /?displayName=Fixture"
