@@ -9,7 +9,7 @@ from typing import Any, Dict, Sequence, Union
 
 from jinja2 import Environment, PackageLoader, select_autoescape
 
-from pysentra.redact import redact_api_body, redact_json_obj, redact_url
+from pysentra.redact import redact_api_body, redact_json_obj, redact_text, redact_url
 from pysentra.report.models import Finding
 
 
@@ -86,10 +86,10 @@ def write_report(
             active_modules = ["auth", "authz", "input", "api", "client", "tls", "storage"]
 
     data: Dict[str, Any] = {
-        "target": redact_url(target),
+        "target": redact_text(redact_url(target)),
         "timestamp": datetime.now(timezone.utc).isoformat(),
-        "scan_mode": scan_mode,
-        "active_modules": list(active_modules),
+        "scan_mode": redact_json_obj(scan_mode),
+        "active_modules": redact_json_obj(list(active_modules)),
         "weighted_risk_score": risk,
         "counts": counts,
         "findings": [_sanitize_finding(f) for f in findings],

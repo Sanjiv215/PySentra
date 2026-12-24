@@ -1,0 +1,14 @@
+"""Offline regression tests for maintenance fixes."""
+
+
+def test_report_metadata_is_private(tmp_path):
+    from pysentra.report.aggregator import write_report
+
+    marker = "ghp_" + "F" * 36
+    report = write_report(
+        tmp_path, f"fixture/{marker}/app.py", [], [],
+        scan_mode=f"Local {marker}", active_modules=[marker],
+    )
+    assert marker not in str(report)
+    assert marker not in (tmp_path / "report.json").read_text()
+    assert marker not in (tmp_path / "report.html").read_text()
