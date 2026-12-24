@@ -193,7 +193,7 @@ def redact_json_obj(obj: Any) -> Any:
             else:
                 result[k] = redact_json_obj(v)
         return result
-    if isinstance(obj, list):
+    if isinstance(obj, (list, tuple)):
         return [redact_json_obj(item) for item in obj]
     if isinstance(obj, str):
         return redact_text(obj)

@@ -12,3 +12,12 @@ def test_report_metadata_is_private(tmp_path):
     assert marker not in str(report)
     assert marker not in (tmp_path / "report.json").read_text()
     assert marker not in (tmp_path / "report.html").read_text()
+
+
+def test_tuple_metadata_redaction():
+    from pysentra.redact import redact_json_obj
+
+    original = ({"password": "fixture-secret-value"}, "Bearer fixture-bearer-value")
+    cleaned = redact_json_obj({"records": original})
+    assert cleaned["records"] == [{"password": "[REDACTED]"}, "Bearer [REDACTED]"]
+    assert original[0]["password"] == "fixture-secret-value"
