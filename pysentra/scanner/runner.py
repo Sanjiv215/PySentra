@@ -101,13 +101,14 @@ class ScanContext:
         if _url_origin(url) != _url_origin(self.target):
             raise ValueError(f"Out-of-scope request blocked for URL outside target origin: {redact_url(self.target)}")
         kwargs["allow_redirects"] = False
+        kwargs["timeout"] = 8
         wait = self.interval - (time.monotonic() - self.last)
         if wait > 0:
             time.sleep(wait)
         self.audit.log(method, url, module)
         self.last = time.monotonic()
         try:
-            return self.session.request(method, url, timeout=8, **kwargs)
+            return self.session.request(method, url, **kwargs)
         except requests.RequestException as e:
             return FailedResponse(redact_text(str(e)))
 

@@ -54,3 +54,18 @@ def test_invalid_programmatic_url_origin():
             ScanContext(target, 5.0)
         with pytest.raises(Exception):
             validate_target(target)
+
+
+def test_request_safety_settings_are_enforced(monkeypatch):
+    from pysentra.scanner.runner import ScanContext
+
+    ctx = ScanContext("https://fixture.test", 1000.0)
+    captured = {}
+
+    def fake_request(method, url, **kwargs):
+        captured.update(kwargs)
+        return "fixture"
+
+    monkeypatch.setattr(ctx.session, "request", fake_request)
+    assert ctx.request("GET", ctx.target, "api", timeout=100, allow_redirects=True) == "fixture"
+    assert captured == {"timeout": 8, "allow_redirects": False}
