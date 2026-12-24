@@ -505,7 +505,7 @@ def query_osv_batch(
                 "package": {"name": pkg_name, "ecosystem": ecosystem},
                 "version": version,
             }
-            resp = session.post("https://api.osv.dev/v1/query", json=payload, timeout=3)
+            resp = session.post("https://api.osv.dev/v1/query", json=payload, timeout=3, allow_redirects=False)
             if resp.status_code != 200:
                 stats["failed"] += 1
                 stats["errors"].append(f"{ecosystem}:{pkg_name}@{version}: HTTP {resp.status_code}")

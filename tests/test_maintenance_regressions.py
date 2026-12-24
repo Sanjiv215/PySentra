@@ -86,3 +86,22 @@ def test_module_selection_is_validated_and_unique(monkeypatch, tmp_path):
     _, _, report = runner.run_scan("https://fixture.test", ["auth", "auth"])
     assert invocations == ["https://fixture.test"]
     assert report["active_modules"] == ["auth"]
+
+
+def test_osv_does_not_follow_redirects(monkeypatch):
+    import requests
+
+    from pysentra.scanner.code_checks import query_osv_batch
+
+    def mock_post(self, url, **kwargs):
+        assert url == "https://api.osv.dev/v1/query"
+        assert kwargs["allow_redirects"] is False
+        response = requests.Response()
+        response.status_code = 302
+        response.headers["Location"] = "https://other.test"
+        return response
+
+    monkeypatch.setattr(requests.Session, "post", mock_post)
+    status = {}
+    assert query_osv_batch([("fixture", "1.0", "PyPI", "requirements.txt")], status) == []
+    assert status["status"] == "unavailable"
