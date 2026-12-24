@@ -51,6 +51,8 @@ class FailedResponse:
 
 
 def _url_origin(url: str) -> Tuple[str, str, int]:
+    if any(ord(char) < 32 or ord(char) == 127 for char in url):
+        raise ValueError("Control characters are not permitted in target URLs")
     parsed = urlsplit(url)
     scheme = parsed.scheme.lower()
     host = (parsed.hostname or "").lower()
@@ -59,6 +61,8 @@ def _url_origin(url: str) -> Tuple[str, str, int]:
     if parsed.username is not None or parsed.password is not None:
         raise ValueError("Embedded URL credentials are not permitted")
     port = parsed.port if parsed.port is not None else (443 if scheme == "https" else 80)
+    if port == 0:
+        raise ValueError("Port zero is not a valid HTTP(S) destination")
     return scheme, host, port
 
 

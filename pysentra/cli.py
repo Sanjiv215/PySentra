@@ -30,6 +30,8 @@ def validate_target(target_str: Optional[str]) -> str:
         return "."
     if target_str.startswith("http://") or target_str.startswith("https://"):
         try:
+            if any(ord(char) < 32 or ord(char) == 127 for char in target_str):
+                raise ValueError("Control characters in URL")
             parsed = urllib.parse.urlparse(target_str)
             # Accessing port also validates its syntax and legal range.
             port = parsed.port

@@ -41,3 +41,16 @@ def test_url_userinfo_is_not_exposed():
     assert redact_url(raw) == "https://[REDACTED]@example.test/"
     assert redact_text(f"request {raw}") == "request https://[REDACTED]@example.test/"
     assert redact_url("https://fixture-user@example.test/") == "https://[REDACTED]@example.test/"
+
+
+def test_invalid_programmatic_url_origin():
+    import pytest
+
+    from pysentra.cli import validate_target
+    from pysentra.scanner.runner import ScanContext
+
+    for target in ("https://example.test:0", "https://exam\nple.test/", "https://example.test/\t"):
+        with pytest.raises(ValueError):
+            ScanContext(target, 5.0)
+        with pytest.raises(Exception):
+            validate_target(target)
