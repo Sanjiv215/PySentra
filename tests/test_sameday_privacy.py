@@ -11,3 +11,15 @@ def test_downloads_are_never_cached(tmp_path):
             response = client.get(route)
             assert response.status_code == 200
             assert response.headers["Cache-Control"] == "no-store"
+
+
+
+def test_audit_log_redacts_known_secrets_in_path_and_metadata():
+    from pysentra.audit.logger import AuditLogger
+
+    marker = "ghp_" + "Z" * 36
+    logger = AuditLogger()
+    logger.log("GET", f"https://fixture.test/{marker}", f"metadata {marker}")
+    assert marker not in str(logger.entries)
+    assert logger.entries[0]["method"] == "GET"
+    assert logger.entries[0]["module"] == "metadata [REDACTED]"

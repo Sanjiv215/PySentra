@@ -3,7 +3,7 @@
 from datetime import datetime, timezone
 from typing import Any, Dict, List
 
-from pysentra.redact import redact_url
+from pysentra.redact import redact_text, redact_url
 
 
 class AuditLogger:
@@ -16,7 +16,7 @@ class AuditLogger:
         """Record an outbound HTTP request entry with sensitive URL parts redacted."""
         self.entries.append({
             "timestamp": datetime.now(timezone.utc).isoformat(),
-            "method": method,
-            "url": redact_url(url),
-            "module": module,
+            "method": redact_text(method),
+            "url": redact_text(redact_url(url)),
+            "module": redact_text(module),
         })
