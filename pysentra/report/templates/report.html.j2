@@ -228,6 +228,7 @@
 
   <section>
     <h2>Detailed Findings ({{ findings|length }})</h2>
+    {% if not findings %}<p>No findings recorded. Review assessment coverage before drawing conclusions.</p>{% endif %}
     {% for f in findings %}
     <article class="{{ f.severity }}">
       <div class="finding-header">

@@ -85,7 +85,7 @@
     if (total === 0) {
       if (fallback) {
         fallback.style.display = 'block';
-        fallback.textContent = 'No vulnerabilities detected. Clean scan!';
+        fallback.textContent = 'No findings recorded. Check assessment coverage before drawing conclusions.';
       }
       chartEl.style.display = 'none';
       return;

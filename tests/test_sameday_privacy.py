@@ -44,3 +44,20 @@ def test_plain_cookie_headers_do_not_leak_values():
     assert "private-" not in cleaned
     assert "Cookie: [REDACTED]" in cleaned
     assert "Set-Cookie: sid=[REDACTED]; HttpOnly; Secure" in cleaned
+
+
+
+def test_empty_assessments_do_not_imply_complete_coverage(tmp_path):
+    from pysentra.dashboard.server import create_app
+    from pysentra.report.aggregator import write_report
+
+    write_report(tmp_path, "fixture", [], [], active_modules=[],
+                 assessment_notes=[{"status": "skipped"}])
+    with create_app(tmp_path).test_client() as client:
+        page = client.get("/").get_data(as_text=True)
+        script = client.get("/static/dashboard.js").get_data(as_text=True)
+        assert "Not recorded" in page
+        assert "1 note(s)" in page
+        assert "Clean scan!" not in script
+        assert "Check assessment coverage" in script
+    assert "No findings recorded. Review assessment coverage" in (tmp_path / "report.html").read_text()
