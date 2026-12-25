@@ -236,7 +236,16 @@ def redact_text(text: str) -> str:
         text,
     )
     # Header-form evidence may be plain text instead of a Python/JSON mapping.
-    out = re.sub(r"(?im)^([ \t]*Cookie[ \t]*:[ \t]*)[^\r\n]+", lambda m: f"{m.group(1)}{REDACTED}", out)
+    out = re.sub(
+        r"(?im)^([ \t]*(?:Cookie|X-API-Key)[ \t]*:[ \t]*)[^\r\n]+",
+        lambda m: f"{m.group(1)}{REDACTED}",
+        out,
+    )
+    out = re.sub(
+        r"""(?i)(['"]cookie['"]\s*:\s*['"])([^'"]+)(['"])""",
+        lambda m: f"{m.group(1)}{REDACTED}{m.group(3)}",
+        out,
+    )
     out = re.sub(
         r"(?im)^([ \t]*Set-Cookie[ \t]*:[ \t]*)([^\r\n]+)",
         lambda m: f"{m.group(1)}{redact_cookie_header(m.group(2))}",

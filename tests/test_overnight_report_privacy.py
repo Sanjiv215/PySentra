@@ -71,3 +71,12 @@ def test_dashboard_refuses_symlinked_report_files(tmp_path: Path) -> None:
     with create_app(report_dir).test_client() as client:
         assert client.get("/download/html").status_code == 404
         assert client.get("/download/json").data == b"{}"
+
+
+def test_plain_api_key_and_quoted_cookie_headers_are_private() -> None:
+    fixture = "X-API-Key: fixture-api\nContent-Type: text/plain\n{'Cookie': 'fixture=fixture-cookie'}"
+    cleaned = redact_text(fixture)
+    assert cleaned == "X-API-Key: [REDACTED]\nContent-Type: text/plain\n{'Cookie': '[REDACTED]'}"
+    assert redact_text("{'Set-Cookie': 'sid=fixture-cookie; Secure'}") == (
+        "{'Set-Cookie': 'sid=[REDACTED]; Secure'}"
+    )
