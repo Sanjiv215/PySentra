@@ -20,9 +20,14 @@ def create_app(report_dir: Union[Path, str]) -> Flask:
     """Create a Flask application for displaying scan results."""
     resolved_dir = Path(report_dir).resolve()
     report_file = resolved_dir / "report.json"
-    data: Dict[str, Any] = {}
-    if report_file.is_file():
-        data = json.loads(report_file.read_text(encoding="utf-8"))
+    if not report_file.is_file():
+        raise FileNotFoundError("Assessment report.json is missing.")
+    try:
+        data: Dict[str, Any] = json.loads(report_file.read_text(encoding="utf-8"))
+    except (UnicodeError, ValueError):
+        raise ValueError("Assessment report.json is not valid JSON.") from None
+    if not isinstance(data, dict):
+        raise ValueError("Assessment report.json must contain an object.")
 
     app = Flask(
         "pysentra.dashboard",

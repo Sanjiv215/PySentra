@@ -86,3 +86,20 @@ def test_other_authorization_schemes_and_proxy_credentials_are_private():
     assert "Authorization: [REDACTED]" in cleaned
     assert "Proxy-Authorization:" in cleaned
     assert redact_text("Authorization: Bearer fixture-value") == "Authorization: Bearer [REDACTED]"
+
+
+
+def test_dashboard_rejects_missing_or_invalid_reports(tmp_path):
+    import pytest
+
+    from pysentra.dashboard.server import create_app
+
+    with pytest.raises(FileNotFoundError, match="report.json is missing"):
+        create_app(tmp_path)
+    report = tmp_path / "report.json"
+    report.write_text("fixture-invalid")
+    with pytest.raises(ValueError, match="not valid JSON"):
+        create_app(tmp_path)
+    report.write_text("[]")
+    with pytest.raises(ValueError, match="must contain an object"):
+        create_app(tmp_path)
