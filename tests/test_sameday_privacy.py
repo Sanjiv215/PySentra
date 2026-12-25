@@ -1,0 +1,13 @@
+"""Privacy and report clarity regression tests using synthetic fixtures."""
+
+
+def test_downloads_are_never_cached(tmp_path):
+    from pysentra.dashboard.server import create_app
+
+    (tmp_path / "report.json").write_text("{}")
+    (tmp_path / "report.html").write_text("<p>synthetic</p>")
+    with create_app(tmp_path).test_client() as client:
+        for route in ("/download/json", "/download/html", "/download/html?download=1"):
+            response = client.get(route)
+            assert response.status_code == 200
+            assert response.headers["Cache-Control"] == "no-store"
