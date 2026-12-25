@@ -13,7 +13,7 @@ from rich.markup import escape
 from rich.progress import Progress
 
 from pysentra.dashboard.server import find_free_port, serve
-from pysentra.redact import redact_url
+from pysentra.redact import redact_text, redact_url
 from pysentra.scanner.runner import is_url, run_scan
 
 try:
@@ -180,7 +180,7 @@ def main(argv: Optional[List[str]] = None) -> None:
     console = Console()
     if target_is_url:
         console.print(
-            f"[bold cyan]pysentra[/] scanning web URL {escape(redact_url(args.target))} "
+            f"[bold cyan]pysentra[/] scanning web URL {escape(redact_text(redact_url(args.target)))} "
             f"at no more than {args.rate_limit} requests/sec"
         )
     else:

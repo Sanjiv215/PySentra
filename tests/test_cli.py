@@ -120,3 +120,24 @@ def test_free_port_falls_back_after_last_legal_port(monkeypatch: pytest.MonkeyPa
     monkeypatch.setattr("pysentra.dashboard.server.socket.socket", lambda *args: DummySocket())
     assert find_free_port("127.0.0.1", 65535) == 43210
     assert attempts == [65535, 0]
+
+
+def test_scan_banner_redacts_known_secrets_in_url_path(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[Any], tmp_path: Path
+) -> None:
+    from pysentra.cli import main
+
+    marker = "ghp_" + "Z" * 36
+    target = f"https://fixture.test/{marker}"
+    targets = []
+
+    def fake_scan(actual_target, *args, **kwargs):
+        targets.append(actual_target)
+        return [], tmp_path, {}
+
+    monkeypatch.setattr("pysentra.cli.run_scan", fake_scan)
+    monkeypatch.setattr("pysentra.cli.find_free_port", lambda *args: 8765)
+    monkeypatch.setattr("pysentra.cli.serve", lambda *args, **kwargs: None)
+    main(["scan", target, "--i-am-authorized", "--no-open"])
+    assert marker not in capsys.readouterr().out
+    assert targets == [target]
