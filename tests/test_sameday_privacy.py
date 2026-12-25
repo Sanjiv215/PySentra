@@ -61,3 +61,16 @@ def test_empty_assessments_do_not_imply_complete_coverage(tmp_path):
         assert "Clean scan!" not in script
         assert "Check assessment coverage" in script
     assert "No findings recorded. Review assessment coverage" in (tmp_path / "report.html").read_text()
+
+
+
+def test_free_text_url_userinfo_including_username_only_is_private():
+    from pysentra.redact import redact_text
+
+    assert redact_text("source https://fixture-private@example.test/path") == (
+        "source https://[REDACTED]@example.test/path"
+    )
+    assert redact_text("source https://fixture-private:@example.test/path") == (
+        "source https://[REDACTED]@example.test/path"
+    )
+    assert redact_text("source https://example.test/user@docs") == "source https://example.test/user@docs"
