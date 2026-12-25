@@ -95,7 +95,7 @@ _STRIPE_KEY_RE = re.compile(r"(?<![A-Za-z0-9_])sk_(?:live|test)_[0-9A-Za-z]{16,}
 _GITHUB_TOKEN_RE = re.compile(r"(?<![A-Za-z0-9_])gh[pousr]_[A-Za-z0-9]{20,}(?![A-Za-z0-9_])")
 _AUTH_HEADER_RE = re.compile(r"(?i)\b(Authorization\s*[:=]\s*(?:Bearer|Basic|Token)\s+)([^\s'\",;]+)")
 _BEARER_RE = re.compile(r"(?i)\b(Bearer\s+)(?!\[REDACTED\])([^\s'\",;]+)")
-_URI_CREDS_RE = re.compile(r"([a-zA-Z][a-zA-Z0-9+.\-]*://)([^:@/\s'\"<>]+)(?::[^@/\s'\"<>]*)?@")
+_URI_CREDS_RE = re.compile(r"([a-zA-Z][a-zA-Z0-9+.\-]*://)([^:@/?#\s'\"<>]+)(?::[^@/?#\s'\"<>]*)?@")
 _QUOTED_ASSIGN_RE = re.compile(
     r"""(?i)\b(api[_-]?key|apikey|auth[_-]?token|access[_-]?token|refresh[_-]?token|secret[_-]?key|"""
     r"""client[_-]?secret|private[_-]?key|password_hash|password|passwd|pwd|secret|token|email|ssn)"""
@@ -221,9 +221,9 @@ def redact_text(text: str) -> str:
         text,
     )
     # Header-form evidence may be plain text instead of a Python/JSON mapping.
-    out = re.sub(r"(?im)^(\s*Cookie\s*:\s*)[^\r\n]+", lambda m: f"{m.group(1)}{REDACTED}", out)
+    out = re.sub(r"(?im)^([ \t]*Cookie[ \t]*:[ \t]*)[^\r\n]+", lambda m: f"{m.group(1)}{REDACTED}", out)
     out = re.sub(
-        r"(?im)^(\s*Set-Cookie\s*:\s*)([^\r\n]+)",
+        r"(?im)^([ \t]*Set-Cookie[ \t]*:[ \t]*)([^\r\n]+)",
         lambda m: f"{m.group(1)}{redact_cookie_header(m.group(2))}",
         out,
     )

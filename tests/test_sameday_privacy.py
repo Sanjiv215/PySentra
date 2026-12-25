@@ -103,3 +103,11 @@ def test_dashboard_rejects_missing_or_invalid_reports(tmp_path):
     report.write_text("[]")
     with pytest.raises(ValueError, match="must contain an object"):
         create_app(tmp_path)
+
+
+
+def test_redaction_does_not_consume_neighbouring_headers_or_query_text():
+    from pysentra.redact import redact_text
+
+    text = "Cookie:\nContent-Type: text/plain\nhttps://fixture.test?contact=user@example.test"
+    assert redact_text(text) == text
