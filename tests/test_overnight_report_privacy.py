@@ -1,5 +1,10 @@
 """Synthetic privacy regressions for report handling."""
 
+from pathlib import Path
+
+import pytest
+
+from pysentra.dashboard.server import create_app
 from pysentra.redact import redact_api_body, redact_cookie_header, redact_json_obj, redact_text, redact_url
 
 
@@ -35,3 +40,34 @@ def test_combined_set_cookie_fields_redact_each_cookie_and_keep_expires() -> Non
     assert redact_text(f"Set-Cookie: {fixture}") == f"Set-Cookie: {expected}"
     assert redact_json_obj({"Set-Cookie": fixture}) == {"Set-Cookie": expected}
     assert redact_cookie_header("; Path=fixture-first; Secure") == "Path=[REDACTED]; Secure"
+
+
+def test_dashboard_downloads_stay_on_the_validated_snapshot(tmp_path: Path) -> None:
+    report_json = tmp_path / "report.json"
+    report_html = tmp_path / "report.html"
+    report_json.write_text('{"target":"original"}', encoding="utf-8")
+    report_html.write_text("<p>original</p>", encoding="utf-8")
+    app = create_app(tmp_path)
+    report_json.write_text('{"target":"replacement"}', encoding="utf-8")
+    report_html.write_text("<p>replacement</p>", encoding="utf-8")
+    with app.test_client() as client:
+        assert client.get("/api/findings").json == {"target": "original"}
+        assert client.get("/download/json").data == b'{"target":"original"}'
+        assert client.get("/download/html").data == b"<p>original</p>"
+
+
+def test_dashboard_refuses_symlinked_report_files(tmp_path: Path) -> None:
+    outside = tmp_path / "private-fixture.txt"
+    outside.write_text('{"marker":"private-fixture"}', encoding="utf-8")
+    report_dir = tmp_path / "reports"
+    report_dir.mkdir()
+    json_path = report_dir / "report.json"
+    json_path.symlink_to(outside)
+    with pytest.raises(ValueError, match="symbolic link"):
+        create_app(report_dir)
+    json_path.unlink()
+    json_path.write_text("{}", encoding="utf-8")
+    (report_dir / "report.html").symlink_to(outside)
+    with create_app(report_dir).test_client() as client:
+        assert client.get("/download/html").status_code == 404
+        assert client.get("/download/json").data == b"{}"

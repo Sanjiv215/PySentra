@@ -3,10 +3,11 @@
 import importlib.resources as pkg_resources
 import json
 import socket
+from io import BytesIO
 from pathlib import Path
 from typing import Any, Dict, Union
 
-from flask import Flask, jsonify, render_template, request, send_from_directory
+from flask import Flask, abort, jsonify, render_template, request, send_file
 
 try:
     _templates_dir = str(pkg_resources.files("pysentra.dashboard").joinpath("templates"))
@@ -20,14 +21,27 @@ def create_app(report_dir: Union[Path, str]) -> Flask:
     """Create a Flask application for displaying scan results."""
     resolved_dir = Path(report_dir).resolve()
     report_file = resolved_dir / "report.json"
+    if report_file.is_symlink():
+        raise ValueError("Assessment report.json must not be a symbolic link.")
     if not report_file.is_file():
         raise FileNotFoundError("Assessment report.json is missing.")
     try:
-        data: Dict[str, Any] = json.loads(report_file.read_text(encoding="utf-8"))
+        json_bytes = report_file.read_bytes()
+        data: Dict[str, Any] = json.loads(json_bytes.decode("utf-8"))
     except (UnicodeError, ValueError):
         raise ValueError("Assessment report.json is not valid JSON.") from None
     if not isinstance(data, dict):
         raise ValueError("Assessment report.json must contain an object.")
+
+    # Keep downloads on the same snapshot as the dashboard and API; never
+    # reopen a path that could later point at a different or private file.
+    html_file = resolved_dir / "report.html"
+    html_bytes = None
+    if not html_file.is_symlink() and html_file.is_file():
+        try:
+            html_bytes = html_file.read_bytes()
+        except OSError:
+            pass
 
     app = Flask(
         "pysentra.dashboard",
@@ -58,12 +72,18 @@ def create_app(report_dir: Union[Path, str]) -> Flask:
 
     @app.get("/download/json")
     def json_download() -> Any:
-        return send_from_directory(resolved_dir, "report.json", as_attachment=True)
+        return send_file(
+            BytesIO(json_bytes), mimetype="application/json", download_name="report.json", as_attachment=True,
+        )
 
     @app.get("/download/html")
     def html_download() -> Any:
         as_attachment = request.args.get("download", "").lower() in ("1", "true", "yes")
-        return send_from_directory(resolved_dir, "report.html", as_attachment=as_attachment)
+        if html_bytes is None:
+            abort(404)
+        return send_file(
+            BytesIO(html_bytes), mimetype="text/html", download_name="report.html", as_attachment=as_attachment,
+        )
 
     return app
 
