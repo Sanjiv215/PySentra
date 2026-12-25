@@ -157,21 +157,26 @@ def redact_cookie_header(header_value: str) -> str:
     """Redact cookie values while preserving cookie names and security attributes."""
     if not header_value:
         return header_value
-    parts = [p.strip() for p in header_value.split(";")]
-    out = []
-    for idx, part in enumerate(parts):
-        if not part:
-            continue
-        if "=" in part:
-            name, _ = part.split("=", 1)
-            name_clean = name.strip()
-            if idx == 0 or name_clean.lower() not in _COOKIE_ATTRS:
-                out.append(f"{name_clean}={REDACTED}")
+    # HTTP clients may combine multiple Set-Cookie header fields with commas.
+    # A cookie-pair after a comma starts a new field, unlike the date comma
+    # in an Expires attribute. Treat each new cookie's first pair as private.
+    fields = re.split(r",(?=[ \t]*[!#$%&'*+\-.^_`|~0-9A-Za-z]+[ \t]*=)", header_value)
+    cleaned_fields = []
+    for field in fields:
+        parts = [part.strip() for part in field.split(";") if part.strip()]
+        out = []
+        for idx, part in enumerate(parts):
+            if "=" in part:
+                name, _ = part.split("=", 1)
+                name_clean = name.strip()
+                if idx == 0 or name_clean.lower() not in _COOKIE_ATTRS:
+                    out.append(f"{name_clean}={REDACTED}")
+                else:
+                    out.append(part)
             else:
                 out.append(part)
-        else:
-            out.append(part)
-    return "; ".join(out)
+        cleaned_fields.append("; ".join(out))
+    return ", ".join(cleaned_fields)
 
 
 def redact_env_text(text: str) -> str:
