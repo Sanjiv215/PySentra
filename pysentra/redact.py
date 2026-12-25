@@ -220,6 +220,13 @@ def redact_text(text: str) -> str:
         lambda m: f"{m.group(1)}\n{REDACTED}\n{m.group(2)}" if m.group(2) else f"{m.group(1)}\n{REDACTED}",
         text,
     )
+    # Header-form evidence may be plain text instead of a Python/JSON mapping.
+    out = re.sub(r"(?im)^(\s*Cookie\s*:\s*)[^\r\n]+", lambda m: f"{m.group(1)}{REDACTED}", out)
+    out = re.sub(
+        r"(?im)^(\s*Set-Cookie\s*:\s*)([^\r\n]+)",
+        lambda m: f"{m.group(1)}{redact_cookie_header(m.group(2))}",
+        out,
+    )
     out = _SET_COOKIE_DICT_RE.sub(lambda m: f"{m.group(1)}{redact_cookie_header(m.group(2))}{m.group(3)}", out)
     out = _AUTH_HEADER_RE.sub(lambda m: f"{m.group(1)}{REDACTED}", out)
     out = _BEARER_RE.sub(lambda m: f"{m.group(1)}{REDACTED}", out)

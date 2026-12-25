@@ -33,3 +33,14 @@ def test_structured_session_and_credential_fields_are_redacted():
             "credentials": {"name": "fixture-private"}, "status": "ok"}
     assert redact_json_obj(data) == {"sessionId": "[REDACTED]", "jwt": "[REDACTED]",
                                     "credentials": "[REDACTED]", "status": "ok"}
+
+
+
+def test_plain_cookie_headers_do_not_leak_values():
+    from pysentra.redact import redact_text
+
+    evidence = "Cookie: fixture=private-value; theme=private-theme\nSet-Cookie: sid=private-session; HttpOnly; Secure"
+    cleaned = redact_text(evidence)
+    assert "private-" not in cleaned
+    assert "Cookie: [REDACTED]" in cleaned
+    assert "Set-Cookie: sid=[REDACTED]; HttpOnly; Secure" in cleaned
