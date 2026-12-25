@@ -74,3 +74,15 @@ def test_free_text_url_userinfo_including_username_only_is_private():
         "source https://[REDACTED]@example.test/path"
     )
     assert redact_text("source https://example.test/user@docs") == "source https://example.test/user@docs"
+
+
+
+def test_other_authorization_schemes_and_proxy_credentials_are_private():
+    from pysentra.redact import redact_text
+
+    evidence = "Authorization: Custom private-fixture\nProxy-Authorization: Basic private-proxy"
+    cleaned = redact_text(evidence)
+    assert "private-" not in cleaned
+    assert "Authorization: [REDACTED]" in cleaned
+    assert "Proxy-Authorization:" in cleaned
+    assert redact_text("Authorization: Bearer fixture-value") == "Authorization: Bearer [REDACTED]"

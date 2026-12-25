@@ -229,6 +229,13 @@ def redact_text(text: str) -> str:
     )
     out = _SET_COOKIE_DICT_RE.sub(lambda m: f"{m.group(1)}{redact_cookie_header(m.group(2))}{m.group(3)}", out)
     out = _AUTH_HEADER_RE.sub(lambda m: f"{m.group(1)}{REDACTED}", out)
+    # Unknown authorization schemes and proxy authorization can also carry secrets.
+    out = re.sub(
+        r"(?im)^([ \t]*(?:Proxy-Authorization|Authorization)[ \t]*:[ \t]*)([^\r\n]+)",
+        lambda m: m.group(0) if re.fullmatch(r"(?:Bearer|Basic|Token) \[REDACTED\]", m.group(2), re.I)
+        else f"{m.group(1)}{REDACTED}",
+        out,
+    )
     out = _BEARER_RE.sub(lambda m: f"{m.group(1)}{REDACTED}", out)
     out = _URI_CREDS_RE.sub(lambda m: f"{m.group(1)}{REDACTED}@", out)
     out = _AWS_KEY_RE.sub(REDACTED, out)
