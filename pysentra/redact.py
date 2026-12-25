@@ -57,6 +57,11 @@ _SENSITIVE_JSON_KEYS = frozenset({
     "set-cookie",
     "email",
     "ssn",
+    "session",
+    "sessionid",
+    "jwt",
+    "credential",
+    "credentials",
 })
 
 

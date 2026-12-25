@@ -23,3 +23,13 @@ def test_audit_log_redacts_known_secrets_in_path_and_metadata():
     assert marker not in str(logger.entries)
     assert logger.entries[0]["method"] == "GET"
     assert logger.entries[0]["module"] == "metadata [REDACTED]"
+
+
+
+def test_structured_session_and_credential_fields_are_redacted():
+    from pysentra.redact import redact_json_obj
+
+    data = {"sessionId": "fixture-private", "jwt": "fixture-private",
+            "credentials": {"name": "fixture-private"}, "status": "ok"}
+    assert redact_json_obj(data) == {"sessionId": "[REDACTED]", "jwt": "[REDACTED]",
+                                    "credentials": "[REDACTED]", "status": "ok"}
