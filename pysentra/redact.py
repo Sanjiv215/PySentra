@@ -26,6 +26,10 @@ _SENSITIVE_QUERY_KEYS = frozenset({
     "authorization",
     "session",
     "sessionid",
+    "session_token",
+    "session_key",
+    "x_api_key",
+    "proxy_authorization",
     "sid",
     "cookie",
     "jwt",
@@ -59,6 +63,11 @@ _SENSITIVE_JSON_KEYS = frozenset({
     "ssn",
     "session",
     "sessionid",
+    "session_token",
+    "session_key",
+    "x_api_key",
+    "proxy_authorization",
+    "sid",
     "jwt",
     "credential",
     "credentials",
@@ -98,7 +107,8 @@ _BEARER_RE = re.compile(r"(?i)\b(Bearer\s+)(?!\[REDACTED\])([^\s'\",;]+)")
 _URI_CREDS_RE = re.compile(r"([a-zA-Z][a-zA-Z0-9+.\-]*://)([^:@/?#\s'\"<>]+)(?::[^@/?#\s'\"<>]*)?@")
 _QUOTED_ASSIGN_RE = re.compile(
     r"""(?i)\b(api[_-]?key|apikey|auth[_-]?token|access[_-]?token|refresh[_-]?token|secret[_-]?key|"""
-    r"""client[_-]?secret|private[_-]?key|password_hash|password|passwd|pwd|secret|token|email|ssn)"""
+    r"""client[_-]?secret|private[_-]?key|password_hash|password|passwd|pwd|secret|token|email|ssn|"""
+    r"""proxy[_-]?authorization|authorization|x[_-]?api[_-]?key|session[_-]?(?:token|key)|sid)"""
     r"""(\s*['"]?\s*[:=]\s*['"])([^'"]+)(['"])"""
 )
 _QUERY_SECRET_RE = re.compile(r"""([?&#]([A-Za-z0-9_%+.-]+)=)([^&\s'"#]+)""")
