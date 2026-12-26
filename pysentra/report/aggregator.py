@@ -99,13 +99,16 @@ def write_report(
     if dependency_status is not None:
         data["dependency_status"] = redact_json_obj(dict(dependency_status))
 
-    _atomic_write_private(target_dir / "report.json", json.dumps(data, indent=2))
-
     env = Environment(
         loader=PackageLoader("pysentra", "report/templates"),
         autoescape=select_autoescape(enabled_extensions=("html", "htm", "xml", "html.j2")),
     )
     template = env.get_template("report.html.j2")
-    _atomic_write_private(target_dir / "report.html", template.render(**data))
+    # Complete both serializations before replacing either existing report.
+    # Rendering errors must not publish mismatched JSON and HTML snapshots.
+    json_content = json.dumps(data, indent=2)
+    html_content = template.render(**data)
+    _atomic_write_private(target_dir / "report.json", json_content)
+    _atomic_write_private(target_dir / "report.html", html_content)
 
     return data

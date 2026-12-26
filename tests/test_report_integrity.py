@@ -39,3 +39,21 @@ def test_dashboard_rejects_missing_or_invalid_findings(tmp_path: Path) -> None:
         with pytest.raises(ValueError, match="findings"):
             create_app(tmp_path)
 
+
+
+def test_render_failure_leaves_existing_report_pair_intact(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from pysentra.report import aggregator
+
+    write_report(tmp_path, "original-fixture", [], [])
+    before_json = (tmp_path / "report.json").read_bytes()
+    before_html = (tmp_path / "report.html").read_bytes()
+
+    class FailedTemplate:
+        def render(self, **kwargs):
+            raise RuntimeError("fixture render failure")
+
+    monkeypatch.setattr(aggregator.Environment, "get_template", lambda *_args: FailedTemplate())
+    with pytest.raises(RuntimeError, match="fixture render failure"):
+        write_report(tmp_path, "replacement-fixture", [], [])
+    assert (tmp_path / "report.json").read_bytes() == before_json
+    assert (tmp_path / "report.html").read_bytes() == before_html
