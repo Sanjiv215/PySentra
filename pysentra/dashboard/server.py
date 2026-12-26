@@ -17,6 +17,33 @@ except Exception:
     _static_dir = str(Path(__file__).parent / "static")
 
 
+_SEVERITIES = ("Critical", "High", "Medium", "Low", "Info")
+
+
+def _validate_report_summary(data: Dict[str, Any]) -> None:
+    """Fail closed when findings and severity totals do not describe the same report."""
+    findings = data.get("findings")
+    if not isinstance(findings, list):
+        raise ValueError("Assessment report findings must be an array.")
+    actual = dict.fromkeys(_SEVERITIES, 0)
+    for finding in findings:
+        if not isinstance(finding, dict) or not isinstance(finding.get("severity"), str):
+            raise ValueError("Assessment report findings must contain valid severity values.")
+        severity = finding["severity"]
+        if severity not in actual:
+            raise ValueError("Assessment report findings must contain valid severity values.")
+        actual[severity] += 1
+
+    counts = data.get("counts")
+    if (
+        not isinstance(counts, dict)
+        or set(counts) != set(_SEVERITIES)
+        or any(type(value) is not int or value < 0 for value in counts.values())
+        or counts != actual
+    ):
+        raise ValueError("Assessment report counts must match the findings by severity.")
+
+
 def create_app(report_dir: Union[Path, str]) -> Flask:
     """Create a Flask application for displaying scan results."""
     resolved_dir = Path(report_dir).resolve()
@@ -32,6 +59,7 @@ def create_app(report_dir: Union[Path, str]) -> Flask:
         raise ValueError("Assessment report.json is not valid JSON.") from None
     if not isinstance(data, dict):
         raise ValueError("Assessment report.json must contain an object.")
+    _validate_report_summary(data)
 
     # Keep downloads on the same snapshot as the dashboard and API; never
     # reopen a path that could later point at a different or private file.

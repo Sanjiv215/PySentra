@@ -180,7 +180,7 @@ def test_02_dashboard_uses_no_external_scripts_or_fonts(tmp_path: Path) -> None:
         "target": "/tmp/offline-project",
         "timestamp": "2026-12-22T00:00:00Z",
         "weighted_risk_score": 5.0,
-        "counts": {"Critical": 1, "High": 1, "Medium": 0, "Low": 0, "Info": 0},
+        "counts": {"Critical": 0, "High": 0, "Medium": 0, "Low": 0, "Info": 0},
         "findings": [],
         "audit_log": [],
     }
