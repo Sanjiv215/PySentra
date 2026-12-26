@@ -48,7 +48,7 @@ def test_dashboard_zero_login_no_redirect(tmp_path: Path) -> None:
         "target": str(tmp_path),
         "timestamp": "2026-09-11T12:00:00Z",
         "weighted_risk_score": 7.5,
-        "counts": {"Critical": 1, "High": 1, "Medium": 0, "Low": 0, "Info": 0},
+        "counts": {"Critical": 1, "High": 0, "Medium": 0, "Low": 0, "Info": 0},
         "findings": [
             {
                 "title": "Exposed Sensitive File: .env",
@@ -180,7 +180,9 @@ def test_should_skip_path_with_gitignore_wildcards(tmp_path: Path) -> None:
 
 
 def test_dashboard_html_report_serves_inline(tmp_path: Path) -> None:
-    (tmp_path / "report.json").write_text("{}", encoding="utf-8")
+    from pysentra.report.aggregator import write_report
+
+    write_report(tmp_path, "fixture", [], [])
     (tmp_path / "report.html").write_text("<h1>Report</h1>", encoding="utf-8")
 
     app = create_app(tmp_path)

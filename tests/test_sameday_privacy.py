@@ -3,8 +3,9 @@
 
 def test_downloads_are_never_cached(tmp_path):
     from pysentra.dashboard.server import create_app
+    from pysentra.report.aggregator import write_report
 
-    (tmp_path / "report.json").write_text("{}")
+    write_report(tmp_path, "fixture", [], [])
     (tmp_path / "report.html").write_text("<p>synthetic</p>")
     with create_app(tmp_path).test_client() as client:
         for route in ("/download/json", "/download/html", "/download/html?download=1"):
