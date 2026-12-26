@@ -57,6 +57,15 @@ def write_report(
     dependency_status: Any = None,
 ) -> Dict[str, Any]:
     """Write report.json and report.html under directory, returning the summary dict."""
+    # Reject invalid findings before any existing report can be replaced.
+    severities = ("Critical", "High", "Medium", "Low", "Info")
+    for finding in findings:
+        if finding.severity not in severities:
+            raise ValueError("Assessment report finding severity is invalid.")
+        score = finding.cvss_score
+        if isinstance(score, bool) or not isinstance(score, (int, float)) or not 0.0 <= score <= 10.0:
+            raise ValueError("Assessment report finding CVSS score must be between 0 and 10.")
+
     target_dir = Path(directory)
     target_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
     try:
@@ -66,7 +75,7 @@ def write_report(
 
     counts = {
         s: sum(1 for f in findings if f.severity == s)
-        for s in ("Critical", "High", "Medium", "Low", "Info")
+        for s in severities
     }
     risk = (
         round(sum(f.cvss_score for f in findings) / len(findings), 1)
@@ -106,7 +115,7 @@ def write_report(
     template = env.get_template("report.html.j2")
     # Complete both serializations before replacing either existing report.
     # Rendering errors must not publish mismatched JSON and HTML snapshots.
-    json_content = json.dumps(data, indent=2)
+    json_content = json.dumps(data, indent=2, allow_nan=False)
     html_content = template.render(**data)
     _atomic_write_private(target_dir / "report.json", json_content)
     _atomic_write_private(target_dir / "report.html", html_content)
