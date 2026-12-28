@@ -94,6 +94,13 @@ def write_report(
         else:
             active_modules = ["auth", "authz", "input", "api", "client", "tls", "storage"]
 
+    if (
+        not isinstance(active_modules, Sequence)
+        or isinstance(active_modules, (str, bytes))
+        or any(not isinstance(module, str) or not module.strip() for module in active_modules)
+    ):
+        raise ValueError("Assessment report active modules must be a sequence of non-empty names.")
+
     data: Dict[str, Any] = {
         "target": redact_text(redact_url(target)),
         "timestamp": datetime.now(timezone.utc).isoformat(),

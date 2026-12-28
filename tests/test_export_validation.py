@@ -48,3 +48,20 @@ def test_valid_report_remains_readable_by_dashboard(tmp_path: Path) -> None:
     assert response.get_json() == expected
     assert json.loads((tmp_path / "report.json").read_bytes()) == expected
     assert expected["weighted_risk_score"] == 5.0
+
+
+@pytest.mark.parametrize("modules", [
+    "local", b"local", {"local": True}, ["local", None], [""], ["   "],
+])
+def test_invalid_active_modules_preserve_existing_report(tmp_path: Path, modules) -> None:
+    write_report(tmp_path, "original", [], [])
+    names = ("report.json", "report.html")
+    existing = [(tmp_path / name).read_bytes() for name in names]
+    with pytest.raises(ValueError, match="active modules"):
+        write_report(tmp_path, "replacement", [], [], active_modules=modules)
+    assert [(tmp_path / name).read_bytes() for name in names] == existing
+
+
+def test_active_module_sequence_retains_order(tmp_path: Path) -> None:
+    report = write_report(tmp_path, "fixture", [], [], active_modules=("first", "second"))
+    assert report["active_modules"] == ["first", "second"]
