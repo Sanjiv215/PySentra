@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- Reject duplicate JSON object keys and non-finite numbers when loading the local dashboard report.
 - Reject ambiguous active-module metadata when exporting reports while preserving module order and existing report files.
 - Report exports reject invalid severity values, invalid CVSS scores, and non-finite metadata before replacing an existing JSON/HTML report pair. ([#4](https://github.com/Sanjiv215/PySentra/pull/4))
 

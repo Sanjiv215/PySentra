@@ -2,10 +2,11 @@
 
 import importlib.resources as pkg_resources
 import json
+import math
 import socket
 from io import BytesIO
 from pathlib import Path
-from typing import Any, Dict, Union
+from typing import Any, Dict, List, NoReturn, Tuple, Union
 
 from flask import Flask, abort, jsonify, render_template, request, send_file
 
@@ -18,6 +19,26 @@ except Exception:
 
 
 _SEVERITIES = ("Critical", "High", "Medium", "Low", "Info")
+
+
+def _reject_json_constant(_value: str) -> NoReturn:
+    raise ValueError("Non-finite assessment report number.")
+
+
+def _parse_finite_float(value: str) -> float:
+    number = float(value)
+    if not math.isfinite(number):
+        raise ValueError("Non-finite assessment report number.")
+    return number
+
+
+def _unique_json_object(pairs: List[Tuple[str, Any]]) -> Dict[str, Any]:
+    result: Dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate assessment report object key.")
+        result[key] = value
+    return result
 
 
 def _validate_report_summary(data: Dict[str, Any]) -> None:
@@ -54,7 +75,12 @@ def create_app(report_dir: Union[Path, str]) -> Flask:
         raise FileNotFoundError("Assessment report.json is missing.")
     try:
         json_bytes = report_file.read_bytes()
-        data: Dict[str, Any] = json.loads(json_bytes.decode("utf-8"))
+        data: Dict[str, Any] = json.loads(
+            json_bytes.decode("utf-8"),
+            parse_constant=_reject_json_constant,
+            parse_float=_parse_finite_float,
+            object_pairs_hook=_unique_json_object,
+        )
     except (UnicodeError, ValueError):
         raise ValueError("Assessment report.json is not valid JSON.") from None
     if not isinstance(data, dict):

@@ -57,3 +57,25 @@ def test_render_failure_leaves_existing_report_pair_intact(tmp_path: Path, monke
         write_report(tmp_path, "replacement-fixture", [], [])
     assert (tmp_path / "report.json").read_bytes() == before_json
     assert (tmp_path / "report.html").read_bytes() == before_html
+
+
+@pytest.mark.parametrize("extra", [
+    '"metadata": NaN',
+    '"metadata": Infinity',
+    '"metadata": 1e400',
+    '"metadata": {"label": "one", "label": "two"}',
+])
+def test_dashboard_rejects_ambiguous_or_nonfinite_json(tmp_path: Path, extra: str) -> None:
+    write_report(tmp_path, "fixture", [], [])
+    report_file = tmp_path / "report.json"
+    valid = report_file.read_text(encoding="utf-8")
+    report_file.write_text(valid.rstrip()[:-1] + ", " + extra + "}", encoding="utf-8")
+    with pytest.raises(ValueError, match="not valid JSON"):
+        create_app(tmp_path)
+
+
+def test_dashboard_accepts_finite_float_and_unique_object(tmp_path: Path) -> None:
+    report = write_report(tmp_path, "fixture", [], [], dependency_status={"duration": 0.25})
+    response = create_app(tmp_path).test_client().get("/api/findings")
+    assert response.status_code == 200
+    assert response.get_json() == report
