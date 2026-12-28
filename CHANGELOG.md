@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Report exports reject invalid severity values, invalid CVSS scores, and non-finite metadata before replacing an existing JSON/HTML report pair. ([#4](https://github.com/Sanjiv215/PySentra/pull/4))
+
 ## [1.3.1] - 2026-12-22
 
 ### Security
