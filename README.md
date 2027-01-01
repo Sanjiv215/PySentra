@@ -15,10 +15,10 @@ Scan reports, logs, and artifacts are stored locally in `pysentra-reports/`. Rep
 ## Install
 
 ```sh
-pip install pysentra
+python -m pip install pysentra
 ```
 
-For local development, use `pip install -e ".[dev]"`.
+For local development, use `python -m pip install -e ".[dev]"` in the activated virtual environment.
 
 ## Quickstart
 
@@ -89,13 +89,20 @@ The dashboard provides severity cards, a findings chart, interactive filters, ex
 
 ### "pip install --upgrade pysentra" doesn't show the latest version
 
-Right after a new release, PyPI's CDN can take a minute or two to propagate, and pip may also be using a locally cached index response. If `pysentra --version` doesn't show the version you expect:
+First check that you are inspecting the same Python environment into which you installed the package:
 
 ```sh
-pip install --no-cache-dir --upgrade pysentra
+python --version
+python -m pip show pysentra
 ```
 
-This is expected shortly after a release and is not a bug — retry normally once a minute or two has passed.
+The displayed version and location identify the installed distribution. If the wrong environment is selected, activate the intended virtual environment before upgrading:
+
+```sh
+python -m pip install --upgrade pysentra
+```
+
+If a newly published version is not visible yet, retry later. Do not confuse a source checkout with an installed distribution.
 
 ## Contributing
 
